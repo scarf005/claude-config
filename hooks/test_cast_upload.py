@@ -1,0 +1,54 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HOOK = Path(__file__).with_name("cast_upload.py")
+HEADER = {"version": 3, "term": {"cols": 80, "rows": 24}, "timestamp": 1}
+
+
+def run_hook(command, cwd):
+    out = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else None
+
+
+def write_cast(path, header, output="hello"):
+    path.write_text(json.dumps(header) + "\n" + json.dumps([0.1, "o", output]) + "\n")
+
+
+class CastUploadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_upload_of_cast_with_recorded_command_is_denied(self):
+        write_cast(self.dir / "a.cast", {**HEADER, "command": "./game --userdir u/"})
+        self.assertEqual(run_hook("asciinema upload a.cast", self.dir), "deny")
+
+    def test_upload_of_cast_with_home_path_in_output_is_denied(self):
+        write_cast(self.dir / "a.cast", HEADER, output="cwd /home/someone/repo")
+        self.assertEqual(run_hook(f"ASCIINEMA_SERVER_URL=https://asciinema.org asciinema upload {self.dir}/a.cast",
+                                  "/"), "deny")
+
+    def test_upload_of_clean_cast_passes(self):
+        write_cast(self.dir / "a.cast", {**HEADER, "title": "Cataclysm-BN fix: anthill ramp"})
+        self.assertIsNone(run_hook("asciinema upload a.cast", self.dir))
+
+    def test_other_asciinema_commands_pass(self):
+        write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})
+        self.assertIsNone(run_hook("asciinema play a.cast", self.dir))
+
+
+if __name__ == "__main__":
+    unittest.main()
