@@ -7,6 +7,7 @@ from pathlib import Path
 
 HOOK = Path(__file__).with_name("cast_upload.py")
 HEADER = {"version": 3, "term": {"cols": 80, "rows": 24}, "timestamp": 1}
+UPLOAD = "asciinema upload --server-url https://asciinema.org"
 
 
 def run_hook(command, cwd):
@@ -34,7 +35,7 @@ class CastUploadTest(unittest.TestCase):
 
     def test_upload_of_cast_with_recorded_command_is_denied(self):
         write_cast(self.dir / "a.cast", {**HEADER, "command": "./game --userdir u/"})
-        self.assertEqual(run_hook("asciinema upload a.cast", self.dir), "deny")
+        self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny")
 
     def test_upload_of_cast_with_home_path_in_output_is_denied(self):
         write_cast(self.dir / "a.cast", HEADER, output="cwd /home/someone/repo")
@@ -43,7 +44,21 @@ class CastUploadTest(unittest.TestCase):
 
     def test_upload_of_clean_cast_passes(self):
         write_cast(self.dir / "a.cast", {**HEADER, "title": "Cataclysm-BN fix: anthill ramp"})
-        self.assertIsNone(run_hook("asciinema upload a.cast", self.dir))
+        self.assertIsNone(run_hook(f"{UPLOAD} a.cast </dev/null", self.dir))
+
+    def test_upload_with_server_option_first_still_reads_the_cast(self):
+        write_cast(self.dir / "a.cast", HEADER, output="see /tmp/claude-1000/x/debug.log")
+        self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny")
+
+    def test_upload_of_cast_named_by_variable_is_denied(self):
+        self.assertEqual(run_hook(f"for f in a b; do {UPLOAD} $f.cast; done", self.dir), "deny")
+
+    def test_upload_without_server_url_is_denied(self):
+        write_cast(self.dir / "a.cast", HEADER)
+        self.assertEqual(run_hook("asciinema upload a.cast", self.dir), "deny")
+
+    def test_search_for_upload_text_passes(self):
+        self.assertIsNone(run_hook("rg -n 'asciinema upload' notes.txt; echo '`asciinema upload <out.cast>`'", self.dir))
 
     def test_other_asciinema_commands_pass(self):
         write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})

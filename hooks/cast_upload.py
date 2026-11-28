@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny `asciinema upload` of a cast that holds local paths.
+"""PreToolUse hook: deny `asciinema upload` of a cast that holds local paths, or without a server URL.
 
 A recording made with `-c <cmd>` stores <cmd> in the header, with the home directory, the user name and session dirs.
-asciinema.org shows the header and the output to everyone.
+asciinema.org shows the header and the output to everyone. Without a server URL the CLI prompts and fails with EOF.
 """
 import json
 import re
@@ -10,19 +10,39 @@ import shlex
 import sys
 from pathlib import Path
 
-UPLOAD = re.compile(r"\basciinema\s+upload\s+(\S+)")
+UPLOAD = re.compile(r"(?:^|[;&|(]|\bdo|\bthen|\S=\S*)[ \t]*asciinema\s+upload\b([^;&|<>\n]*)", re.M)
 LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
+SERVER = "--server-url https://asciinema.org </dev/null"
+
+
+def cast_argument(args):
+    words = iter(shlex.split(args))
+    for word in words:
+        if word == "--server-url":
+            next(words, None)
+        elif not word.startswith("-"):
+            return word
+    return None
 
 
 def violation(command, cwd):
     for match in UPLOAD.finditer(command):
-        path = Path(cwd, *shlex.split(match.group(1)))
+        if "--server-url" not in match.group(1) and "ASCIINEMA_SERVER_URL=" not in command:
+            return f"`asciinema upload` needs `{SERVER}`; without a server URL it prompts and fails with EOF."
+        name = cast_argument(match.group(1))
+        if name is None or "$" in name:
+            return f"Name the cast literally in `asciinema upload` so its contents can be checked: {name}"
+        path = Path(cwd, name)
         try:
             text = path.read_text()
         except (OSError, UnicodeDecodeError):
             continue
         if '"command"' in text.partition("\n")[0] or LOCAL_PATH.search(text):
-            return path
+            return (
+                f"{path} holds local paths (recorded command or /home/, /tmp/claude in the output). Upload a "
+                "cleaned copy: `term-capture.py clean <cast> <out.cast> --title T --start S --end E` (same window "
+                "as `render`), then replace paths the game printed on screen with same-length text."
+            )
     return None
 
 
@@ -30,13 +50,9 @@ def main():
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
         return
-    path = violation(data.get("tool_input", {}).get("command", ""), data.get("cwd", "."))
-    if path is None:
+    reason = violation(data.get("tool_input", {}).get("command", ""), data.get("cwd", "."))
+    if reason is None:
         return
-    reason = (
-        f"{path} holds local paths (recorded command or /home/, /tmp/claude in the output). Upload a cleaned "
-        "copy: `term-capture.py clean <cast> <out.cast> --title T --start S --end E` (same window as `render`)."
-    )
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
