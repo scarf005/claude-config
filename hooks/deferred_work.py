@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Stop hook: block a final reply that leaves authorized work for later.
+
+The model kept ending long tasks with "remaining work" lists and "next session" plans for work nothing blocked
+(2026-11-29: 8 of 10 requested captures skipped and reported as blocked by a hook). The first stop with such a
+phrase is blocked; the second passes, so a real blocker (a user decision, missing access) can still be reported.
+"""
+import json
+import re
+import sys
+
+from korean_reply import final_texts
+
+DEFERRAL = re.compile(
+    r"다음\s*세션|다음\s*번에|나중에|후속\s*작업|남은\s*(?:일|작업)|"
+    r"(?i:next session|follow-up|later session|remaining(?: work)?:)"
+)
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("stop_hook_active") or not data.get("transcript_path"):
+        return
+    if any(DEFERRAL.search(text) for text in final_texts(data)):
+        print(json.dumps({
+            "decision": "block",
+            "reason": "The reply leaves work for later. Do every remaining authorized item now. Report an item "
+                      "as not done only when its blocker is outside your control (a user decision, missing "
+                      "access, a denied command), and name that blocker; cost, time and context are not blockers.",
+        }))
+
+
+if __name__ == "__main__":
+    main()

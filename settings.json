@@ -119,6 +119,11 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/deferred_work.py\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/sticker.py\" check",
             "timeout": 10
           },
