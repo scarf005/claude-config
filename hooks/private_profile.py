@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 LAUNCH = re.compile(r"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b")
+FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
 READERS = {"rg", "cat", "sed", "git", "gh", "ls", "fd", "head", "tail", "wc", "echo", "printf", "cut", "ps", "pgrep", "pidof"}
@@ -81,32 +82,42 @@ def script_texts(command):
             yield path.read_text(errors="replace")
 
 
+def run_texts(command):
+    """Each command the line runs, and the text of each script it names."""
+    for part in shell_commands(command):
+        if program(part) not in READERS:
+            yield from [part, *script_texts(part)]
+
+
+def fixed_socket(command):
+    """Text that points a compositor tool at a numbered socket. The user's own game can hold the first one."""
+    return next((text for text in run_texts(command) if FIXED_SOCKET.search(text)), None)
+
+
 def violation(command):
     if ISOLATED.search(command):
         return None
-    return next(
-        (
-            text
-            for part in shell_commands(command)
-            if program(part) not in READERS
-            for text in [part, *script_texts(part)]
-            if LAUNCH.search(text) and not ISOLATED.search(text)
-        ),
-        None,
-    )
+    return next((text for text in run_texts(command) if LAUNCH.search(text) and not ISOLATED.search(text)), None)
 
 
 def main():
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
         return
-    if violation(data.get("tool_input", {}).get("command", "")) is None:
+    command = data.get("tool_input", {}).get("command", "")
+    if fixed_socket(command) is not None:
+        reason = (
+            "A numbered compositor socket can be the user's own game. Read the socket of your run from its log "
+            "(\"Running compositor on wayland display '<name>'\") and pass that name."
+        )
+    elif violation(command) is not None:
+        reason = (
+            "This launch uses the user's real profile. Give the app a private config: "
+            "Cataclysm `--userdir X/ --configdir X/config/`, other apps `XDG_CONFIG_HOME=X/config` "
+            "(or `HOME=X`), in the command and in any script it runs."
+        )
+    else:
         return
-    reason = (
-        "This launch uses the user's real profile. Give the app a private config: "
-        "Cataclysm `--userdir X/ --configdir X/config/`, other apps `XDG_CONFIG_HOME=X/config` "
-        "(or `HOME=X`), in the command and in any script it runs."
-    )
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

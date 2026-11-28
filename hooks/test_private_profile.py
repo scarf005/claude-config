@@ -56,6 +56,16 @@ class PrivateProfileTest(unittest.TestCase):
         self.assertEqual(run_hook("env -u DISPLAY gamescope -- game"), "deny")
         self.assertEqual(run_hook("python3 - <<'EOF'\nsubprocess.run(['xvfb-run', 'app'])\nEOF"), "deny")
 
+    def test_screenshot_of_a_fixed_compositor_socket_is_denied(self):
+        # gamescope-0 can belong to the user's own game: a capture took the user's screen this way
+        launch = 'run.sh --userdir "$u/" --configdir "$u/config/"\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp, "drive.sh")
+            script.write_text(launch + 'GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 \\\n  gamescopectl screenshot s.png\n')
+            self.assertEqual(run_hook(f"bash {script} run"), "deny")
+            script.write_text(launch + 'GAMESCOPE_WAYLAND_DISPLAY=$wl gamescopectl screenshot s.png\n')
+            self.assertIsNone(run_hook(f"bash {script} run"))
+
     def test_unrelated_commands_pass(self):
         self.assertIsNone(violation("gamescopectl screenshot shot.png"))
         self.assertIsNone(violation("./cataclysm-bn-tiles --check-mods"))
