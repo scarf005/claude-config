@@ -80,6 +80,20 @@ class CastUploadTest(unittest.TestCase):
     def test_upload_with_unparsable_quoting_is_denied(self):
         self.assertEqual(run_hook(f'{UPLOAD} "/abs/a;b.cast"', self.dir), "deny")
 
+    def test_prose_that_mentions_the_command_passes(self):
+        # `asciinema upload` inside a commit message, an echo string, a heredoc body, or with -h is no upload.
+        for command in ('git commit -m "docs: explain asciinema upload of casts"', 'echo "asciinema upload a.cast"',
+                        "cat > doc.md <<EOF\nRun asciinema upload x.cast\nEOF", "asciinema upload -h"):
+            self.assertIsNone(run_hook(command, self.dir), command)
+
+    def test_input_without_a_command_passes_silently(self):
+        # `tool_input: null` and `"command": null` print nothing and exit 0.
+        for tool_input in (None, {"command": None}, {}):
+            event = {"tool_name": "Bash", "tool_input": tool_input, "cwd": "/"}
+            done = subprocess.run([sys.executable, "-B", str(HOOK)], input=json.dumps(event), capture_output=True,
+                                  text=True)
+            self.assertEqual((done.returncode, done.stdout), (0, ""), tool_input)
+
     def test_other_asciinema_commands_pass(self):
         write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})
         self.assertIsNone(run_hook("asciinema play a.cast", self.dir))
