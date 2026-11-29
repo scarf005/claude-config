@@ -18,13 +18,19 @@ LAUNCH = re.compile(r"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b")
 # `~/.config/cataclysm-bn/debug.log`. Only the program at command position counts, past launchers and their
 # flags (`env -u X timeout 60`); `ldd`, `cp` or `cmake --target` with the path run no game.
 GAME = re.compile(r"^cataclysm(?:-bn)?(?:-tiles)?$")
-LAUNCHERS = {"timeout", "strace", "nohup", "stdbuf", "gdb", "valgrind"}
+LAUNCHERS = {"timeout", "strace", "nohup", "stdbuf", "gdb", "valgrind", "flock", "systemd-run", "setsid", "taskset",
+             "perf", "record", "heaptrack", "xargs"}
+# Launchers that take one positional word before the command: `timeout 60`, `flock FILE`.
+VALUE_LAUNCHERS = {"timeout", "flock"}
+DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+PATH_WORD = re.compile(r"[\w./~${}+-]+")
 INFO_FLAGS = {"--help", "--version", "--paths"}
 FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
 READERS = {"rg", "cat", "sed", "git", "gh", "ls", "fd", "head", "tail", "wc", "echo", "printf", "cut", "ps", "pgrep", "pidof"}
-WRAPPERS = {"env", "exec", "time", "nice", "command", "sudo", "then", "do", "else", "{", "(", "!"}
+WRAPPERS = {"env", "exec", "time", "nice", "command", "sudo", "then", "do", "else", "if", "elif", "while", "until", "{",
+            "(", "!"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 
@@ -56,13 +62,15 @@ def program(command):
 
 def game_launch(command):
     """True when the command runs a Cataclysm binary by path, except for --help, --version or --paths."""
-    words, flag_value = command.split(), False
+    words, value = command.split(), False
     for i, word in enumerate(words):
-        if "/" in word and GAME.match(Path(word).name) and not ASSIGNMENT.match(word):
+        name = Path(word).name
+        if "/" in word and GAME.match(name) and PATH_WORD.fullmatch(word):
             return not INFO_FLAGS & set(words[i + 1:])
-        if not (ASSIGNMENT.match(word) or word in WRAPPERS | LAUNCHERS or word.startswith("-") or flag_value):
+        if not (ASSIGNMENT.match(word) or name in WRAPPERS | LAUNCHERS or word.startswith("-") or value
+                or DURATION.fullmatch(word)):
             return False
-        flag_value = word.startswith("-") or word == "timeout"
+        value = word.startswith("-") and "=" not in word or name in VALUE_LAUNCHERS
     return False
 
 
