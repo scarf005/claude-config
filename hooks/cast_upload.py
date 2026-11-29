@@ -7,13 +7,12 @@ asciinema.org shows the header and the output to everyone. Without a server URL 
 import json
 import os
 import re
-import shlex
 import sys
 from pathlib import Path
 
 from commit_gate import HEREDOC
 
-OPERATOR_CHARS = set(";&|()<>\n")
+OPERATORS = set(";&|()<>\n")
 # Words before a command name at command position, and wrappers that run the words after their flags.
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "xargs"}
 WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "nice", "stdbuf", "timeout"}
@@ -24,34 +23,113 @@ LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
 SERVER = "--server-url https://asciinema.org </dev/null"
 
 
+def closing(text, i, opener, closer):
+    """Index just past the `closer` that balances the `opener` at text[i - 1]."""
+    depth = 1
+    while i < len(text) and depth:
+        depth += (text[i] == opener) - (text[i] == closer)
+        i += 1 + (text[i] == "\\")
+    if depth:
+        raise ValueError("unbalanced " + opener)
+    return i
+
+
 def words(command):
-    """Shell words of a command with quotes removed; operators and unquoted newlines are words of their own."""
-    lex = shlex.shlex(HEREDOC.sub(r"<<\2", command), posix=True, punctuation_chars="".join(OPERATOR_CHARS))
-    lex.whitespace, lex.whitespace_split = " \t\r", True
-    return list(lex)
+    """Split a command into (text, is_operator) words and the bodies of its command substitutions.
+
+    shlex drops which words were quoted and does not see `$(...)` inside double quotes, so scan by hand.
+    """
+    text, out, subs, i = HEREDOC.sub(r"<<\2", command), [], [], 0
+    word = None
+    while i < len(text):
+        ch, nxt = text[i], text[i + 1:i + 2]
+        if ch in " \t\r" or ch in OPERATORS:
+            if word is not None:
+                out.append((word, False))
+                word = None
+            if ch in OPERATORS:
+                j = i + 1
+                while j < len(text) and text[j] in OPERATORS - {"(", ")", "\n"} and ch not in "()\n":
+                    j += 1
+                out.append((text[i:j], True))
+                i = j
+                continue
+        elif ch == "#" and word is None:
+            i = text.find("\n", i)
+            i = len(text) if i < 0 else i
+            continue
+        elif ch == "\\":
+            word = (word or "") + ("" if nxt == "\n" else nxt)
+            if nxt == "\n" and word == "":
+                word = None
+            i += 1
+        elif ch == "'" or (ch == "$" and nxt == "'"):
+            i += ch == "$"
+            j = text.index("'", i + 1) if ch == "'" else closing(text, i + 1, "\0", "'") - 1
+            word = (word or "") + text[i + 1:j]
+            i = j
+        elif ch == '"':
+            j = i + 1
+            while text[j] != '"':
+                if text[j] == "\\":
+                    j += 1
+                elif text[j] == "`" or text[j:j + 2] == "$(":
+                    j = substitution(text, j, subs)
+                    continue
+                j += 1
+            word = (word or "") + text[i + 1:j]
+            i = j
+        elif ch == "`" or (ch == "$" and nxt == "("):
+            j = substitution(text, i, subs)
+            word = (word or "") + "$sub"
+            i = j
+            continue
+        else:
+            word = (word or "") + ch
+        i += 1
+    if word is not None:
+        out.append((word, False))
+    return out, subs
+
+
+def substitution(text, i, subs):
+    """Record the body of the `...` or $(...) at text[i] in subs; return the index past it."""
+    if text[i] == "`":
+        j = text.index("`", i + 1)
+        subs.append(text[i + 1:j])
+        return j + 1
+    if text[i + 2:i + 3] == "(":
+        return closing(text, i + 3, "(", ")") + 1
+    j = closing(text, i + 2, "(", ")")
+    subs.append(text[i + 2:j - 1])
+    return j
 
 
 def uploads(command):
     """Yield the argument words of each `asciinema upload` at command position, also inside `sh -c '...'`."""
-    ws, i, start = words(command), 0, True
+    ws, subs = words(command)
+    for sub in subs:
+        yield from uploads(sub)
+    i, start = 0, True
     while i < len(ws):
-        word = ws[i].lstrip("`")
-        start = start or ws[i].startswith("`")
-        if ws[i] and set(ws[i]) <= OPERATOR_CHARS:
-            start, i = True, i + 1
+        word, operator = ws[i]
+        following = [w for w, _ in ws[i + 1:i + 3]]
+        if operator:
+            redirect = set(word) & set("<>") and set(word) <= set("<>&") and following and not ws[i + 1][1]
+            start, i = start if redirect else True, i + 1 + bool(redirect)
         elif not start or word in KEYWORDS or ASSIGNMENT.match(word):
             i += 1
         elif word in WRAPPERS:
             i += 1
-            while i < len(ws) and ws[i].startswith("-"):
-                i += 2 if word == "timeout" and ws[i] in TIMEOUT_VALUE_FLAGS else 1
+            while i < len(ws) and ws[i][0].startswith("-"):
+                i += 2 if word == "timeout" and ws[i][0] in TIMEOUT_VALUE_FLAGS else 1
             i += word == "timeout"
-        elif os.path.basename(word) in SHELLS and ws[i + 1:i + 2] == ["-c"] and i + 2 < len(ws):
-            yield from uploads(ws[i + 2])
+        elif os.path.basename(word) in SHELLS and following[:1] == ["-c"] and len(following) == 2:
+            yield from uploads(following[1])
             start, i = False, i + 3
-        elif os.path.basename(word) == "asciinema" and ws[i + 1:i + 2] == ["upload"]:
-            end = next((j for j in range(i + 2, len(ws)) if ws[j] and set(ws[j]) <= OPERATOR_CHARS), len(ws))
-            yield [w.rstrip("`") for w in ws[i + 2:end]]
+        elif os.path.basename(word) == "asciinema" and following[:1] == ["upload"]:
+            end = next((j for j in range(i + 2, len(ws)) if ws[j][1]), len(ws))
+            yield [w for w, _ in ws[i + 2:end]]
             start, i = False, end
         else:
             start, i = False, i + 1
@@ -68,11 +146,11 @@ def cast_argument(args):
 
 
 def violation(command, cwd):
-    if "asciinema" not in command:
+    if not re.search(r"asciinema.*upload", command, re.S):
         return None
     try:
         found = list(uploads(command))
-    except ValueError:
+    except (ValueError, IndexError):
         return "Cannot split this command into shell words to check its `asciinema upload`; fix its quoting."
     for args in found:
         if {"-h", "--help"} & set(args):

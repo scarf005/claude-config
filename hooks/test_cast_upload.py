@@ -75,7 +75,8 @@ class CastUploadTest(unittest.TestCase):
                         "nice {u} a.cast", "sudo -E {u} a.cast", "timeout -s KILL 60 {u} a.cast",
                         "command -p {u} a.cast", "stdbuf -oL {u} a.cast", "FOO='a b' {u} a.cast",
                         "echo a#b; {u} a.cast", "echo hi # note\n{u} a.cast", 'echo "$({u} a.cast)"',
-                        'git commit -m "use `{u} a.cast`"', "echo x`{u} a.cast`"):
+                        'git commit -m "use `{u} a.cast`"', "echo x`{u} a.cast`", "true && {u} a.cast",
+                        "cat <a 2>&1 | {u} a.cast"):
             self.assertEqual(run_hook(command.format(u=UPLOAD), self.dir), "deny", command)
 
     def test_upload_of_tilde_cast_is_read(self):

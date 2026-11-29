@@ -25,7 +25,7 @@ SHELL_EDIT = re.compile(r"^(?!" + COMMIT.pattern[1:] + r").*?(?:"
                         + r"(?:apply|am|checkout|restore|merge|cherry-pick|rebase|revert|stash\s+(?:pop|apply)|mv|rm)\b)")
 SEPARATOR = re.compile(r"&&|\|\||;|\||\n")
 EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?(.*?\n).*?^\s*\1\s*$", re.S | re.M)
+HEREDOC = re.compile(r"<<-?\s*\\?['\"]?(\w+)['\"]?(.*?\n).*?^\s*\1\s*$", re.S | re.M)
 
 
 def transcript_lines(data):
