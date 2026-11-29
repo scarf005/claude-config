@@ -24,17 +24,27 @@ SERVER = "--server-url https://asciinema.org </dev/null"
 
 
 def closing(text, i, opener, closer):
-    """Index just past the `closer` that balances the `opener` at text[i - 1]."""
-    depth = 1
+    """Index just past the `closer` that balances the `opener` at text[i - 1].
+
+    Inside $(...) and ${...}, skip quoted spans; inside $(...), also skip ${...} spans and # comments.
+    """
+    depth, prev = 1, "("
     while i < len(text) and depth:
-        if opener == "(" and (text[i] in "'\"" or text[i] == "$" and text[i + 1:i + 2] in ("'", "{")):
-            i = closing(text, i + 2, "{", "}") if text[i + 1:i + 2] == "{" else quote_end(text, i)
+        ch, nxt = text[i], text[i + 1:i + 2]
+        if ch == "\\":
+            prev, i = prev if nxt == "\n" else "x", i + 2
             continue
-        if opener == "(" and text[i] == "#" and text[i - 1] in " \t\n;&|(" and text[i - 2:i - 1] != "\\":
+        if opener in "({" and (ch in "'\"" or ch == "$" and nxt == "'"):
+            prev, i = "x", quote_end(text, i)
+            continue
+        if opener == "(" and ch == "$" and nxt in ("$", "{"):
+            prev, i = "x", i + 2 if nxt == "$" else closing(text, i + 2, "{", "}")
+            continue
+        if opener == "(" and ch == "#" and prev in " \t\n;&|(":
             i = text.index("\n", i)
             continue
-        depth += (text[i] == opener) - (text[i] == closer)
-        i += 1 + (text[i] == "\\")
+        depth += (ch == opener) - (ch == closer)
+        prev, i = ch, i + 1
     if depth:
         raise ValueError("unbalanced " + opener)
     return i

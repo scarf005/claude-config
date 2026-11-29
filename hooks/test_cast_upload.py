@@ -53,8 +53,8 @@ class CastUploadTest(unittest.TestCase):
         self.assertIsNone(run_hook(f"url=$({UPLOAD} a.cast </dev/null | sed -n 's/.*(\\(https[^)]*\\)).*/\\1/p')",
                                    self.dir))
         self.assertIsNone(run_hook(f"{UPLOAD} a.cast && echo \"$(jq -r '\"\\(.id)\"' f)\"", self.dir))
-        # Nested double quotes, $'...', a # comment with an apostrophe, an escaped # and ${v// #/_} inside
-        # $(...) also stay closed.
+        # Read quotes, $'...', # comments, escapes and ${...} inside $(...) as bash does: braces in quotes, an
+        # escaped # and ${v// #/_} start no span or comment, and `a\\ # it's` starts one. Each clean upload passes.
         for prefix in ('x=$(echo "$(echo "it\'s")")', "x=$(printf $'it\\'s')", "x=$(true # it's\n)",
                        "x=$(ls a\\ #b)", "x=$(echo a\\\n#b)", 'v="a b"; x=$(echo ${v// #/_})',
                        "x=$(jq '{a:1}' f)", "x=$(awk '{print $1}' f)", 'x=$(echo "{a}")',
