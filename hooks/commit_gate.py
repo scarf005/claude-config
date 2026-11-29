@@ -8,6 +8,7 @@ and a commit in another repository (`cd x && git commit`) shows no diff in the s
 Only shell segments that start with the command count, so quoted prose never matches.
 """
 import json
+import os
 import re
 import sys
 
@@ -25,6 +26,18 @@ SHELL_EDIT = re.compile(r"^(?!" + COMMIT.pattern[1:] + r").*?(?:"
 SEPARATOR = re.compile(r"&&|\|\||;|\||\n")
 EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?(.*?\n).*?^\s*\1\s*$", re.S | re.M)
+
+
+def own_transcript(data):
+    """Return the transcript of the agent that makes the tool call.
+
+    A subagent's hook input carries the parent's transcript_path plus agent_id. The subagent's own transcript is
+    <parent path without .jsonl>/subagents/agent-<agent_id>.jsonl. Return the parent path when that file is missing.
+    """
+    path = data.get("transcript_path", "")
+    own = os.path.join(os.path.splitext(path)[0], "subagents", f"agent-{data['agent_id']}.jsonl") \
+        if data.get("agent_id") else path
+    return own if os.path.isfile(own) else path
 
 
 def has(pattern, command):
@@ -79,7 +92,7 @@ def main():
         data = json.load(sys.stdin)
         if not has(COMMIT, data["tool_input"]["command"]):
             return
-        with open(data["transcript_path"]) as f:
+        with open(own_transcript(data)) as f:
             lines = f.readlines()
         dirty = needs_review(lines)
         unhumanized = needs_humanizer(lines)

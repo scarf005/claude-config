@@ -12,6 +12,8 @@ import re
 import shlex
 import sys
 
+from commit_gate import own_transcript
+
 REPO = r"(?:(?:-R|--repo)(?:\s+|=)?\S+\s+)?"
 API_WRITE = (
     r"\bgh\s+api\b(?=[^\n]*/{kind}(?:/[^/\s'\"?]+)?(?=[\s?'\"]|$))(?![^\n]*\s(?:-X|--method)[\s=]*GET\b)"
@@ -251,7 +253,7 @@ def deny_reason(data):
             f"Write PR titles and bodies only through the `{WRITER}` agent: Agent with subagent_type `{WRITER}` and a "
             f"brief within {BRIEF_LIMIT} characters. Do not reach the same effect through another command."
         )
-    if writes_body(command) and not skill_loaded(data.get("transcript_path", "")):
+    if writes_body(command) and not skill_loaded(own_transcript(data)):
         return (
             "Load the `pr-writing` skill before writing an issue title or body, then retry. "
             "If a command is blocked, report the blocker; do not reach the same effect through another command."
