@@ -10,7 +10,12 @@ import shlex
 import sys
 from pathlib import Path
 
-UPLOAD = re.compile(r"(?:^|[\s;&|(/'\"])asciinema\s+upload(?=\s|$)([^;&|<>\n]*)", re.M)
+from commit_gate import HEREDOC, SEPARATOR
+
+UPLOAD = re.compile(
+    r"^\s*(?:\(\s*|(?:do|then|else|env|command|exec|sudo|time|nohup|timeout\s+\S+)\s+|\w+=\S*\s+"
+    r"|(?:ba|z|fi)?sh\s+-c\s+['\"])*(?:\S*/)?asciinema\s+upload(?=\s|$)([^&<>]*)")
+HELP = re.compile(r"\s(?:-h|--help)(?=\s|$)")
 LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
 SERVER = "--server-url https://asciinema.org </dev/null"
 
@@ -29,7 +34,10 @@ def cast_argument(args):
 
 
 def violation(command, cwd):
-    for match in UPLOAD.finditer(command):
+    for segment in SEPARATOR.split(HEREDOC.sub(r"<<\2", command)):
+        match = UPLOAD.match(segment)
+        if not match or HELP.search(match.group(1)):
+            continue
         if "--server-url" not in match.group(1) and "ASCIINEMA_SERVER_URL=" not in command:
             return f"`asciinema upload` needs `{SERVER}`; without a server URL it prompts and fails with EOF."
         try:
@@ -55,10 +63,13 @@ def violation(command, cwd):
 
 
 def main():
-    data = json.load(sys.stdin)
-    if data.get("tool_name") != "Bash":
+    try:
+        data = json.load(sys.stdin)
+        if data.get("tool_name") != "Bash":
+            return
+        reason = violation((data.get("tool_input") or {}).get("command") or "", data.get("cwd", "."))
+    except (ValueError, AttributeError, TypeError):
         return
-    reason = violation(data.get("tool_input", {}).get("command", ""), data.get("cwd", "."))
     if reason is None:
         return
     print(json.dumps({
