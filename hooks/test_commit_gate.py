@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -79,6 +80,28 @@ class CommitGateTest(unittest.TestCase):
         readme = use("Write", file_path="../other/README.md")
         self.assertIn("humanizer", decision([readme, STAT]))
         self.assertEqual("", decision([readme, use("Skill", skill="humanizer"), STAT]))
+
+    def test_subagent_commit_checks_the_subagent_transcript(self):
+        # The parent transcript t.jsonl has an unreviewed edit. Deny the commit while t/subagents/agent-a1.jsonl
+        # is missing. Allow it after that file shows the edit, a humanizer load and a diff review.
+        with tempfile.TemporaryDirectory() as temp:
+            parent = f"{temp}/t.jsonl"
+            with open(parent, "w") as f:
+                f.write(EDIT)
+            stdin = json.dumps({"tool_input": {"command": "git commit -m x"}, "transcript_path": parent,
+                                "agent_id": "a1"})
+
+            def decision():
+                out = io.StringIO()
+                with mock.patch("sys.stdin", io.StringIO(stdin)), redirect_stdout(out):
+                    main()
+                return out.getvalue()
+
+            self.assertIn("diff review", decision())
+            os.makedirs(f"{temp}/t/subagents")
+            with open(f"{temp}/t/subagents/agent-a1.jsonl", "w") as f:
+                f.write("\n".join([EDIT, use("Skill", skill="humanizer"), STAT]))
+            self.assertEqual(decision(), "")
 
 
 if __name__ == "__main__":

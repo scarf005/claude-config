@@ -25,13 +25,26 @@ class AgentsMdReadTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_hook(self, path, reads):
+    def run_hook(self, path, reads, agent_reads=None):
+        def write(transcript, paths):
+            transcript.parent.mkdir(parents=True, exist_ok=True)
+            transcript.write_text("".join(json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "name": "Read", "input": {"file_path": str(p)}}]}}) + "\n" for p in paths))
+
         transcript = Path(self.temp.name, "t.jsonl")
-        transcript.write_text("".join(json.dumps({"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "Read", "input": {"file_path": str(p)}}]}}) + "\n" for p in reads))
+        write(transcript, reads)
         data = {"tool_name": "Edit", "tool_input": {"file_path": str(path)}, "transcript_path": str(transcript)}
+        if agent_reads is not None:
+            write(Path(self.temp.name, "t/subagents/agent-a1.jsonl"), agent_reads)
+            data["agent_id"] = "a1"
         return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), capture_output=True,
                               text=True, check=True).stdout
+
+    def test_subagent_edit_checks_the_subagent_transcript(self):
+        # Claude Code gives a subagent's hook the parent transcript path plus agent_id. Allow the edit after a
+        # Read of AGENTS.md in t/subagents/agent-a1.jsonl. Deny it when only the parent t.jsonl has the Read.
+        self.assertEqual(self.run_hook(self.root / "a.cpp", [], [self.root / "AGENTS.md"]), "")
+        self.assertIn('"deny"', self.run_hook(self.root / "a.cpp", [self.root / "AGENTS.md"], []))
 
     def test_denies_edit_until_root_agents_md_is_read(self):
         # Editing repo/src/a.cpp with no Read is denied and names repo/AGENTS.md; after the Read it passes.
