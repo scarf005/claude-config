@@ -16,6 +16,8 @@ DEFERRAL = re.compile(
     r"남은\s*(?:일|작업)(?:[은는이가](?=\s))?(?![가-힣])(?!\s*(?:0\s*건|없))|"
     r"(?i:next session|follow-up (?:work|task|session)|later session|remaining(?: work)?:(?!\s*(?:0|none)\b))"
 )
+# Skip inline code and code blocks. A reply quotes example phrases there.
+CODE = re.compile(r"```.*?(?:```|$)|`[^`\n]*`", re.S)
 
 
 def main():
@@ -23,7 +25,7 @@ def main():
         data = json.load(sys.stdin)
         if data.get("stop_hook_active") or not data.get("transcript_path"):
             return
-        deferred = any(DEFERRAL.search(text) for text in final_texts(data))
+        deferred = any(DEFERRAL.search(CODE.sub("", text)) for text in final_texts(data))
     except (ValueError, AttributeError, TypeError, OSError):
         return
     if deferred:
