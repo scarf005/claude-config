@@ -5,51 +5,81 @@ A recording made with `-c <cmd>` stores <cmd> in the header, with the home direc
 asciinema.org shows the header and the output to everyone. Without a server URL the CLI prompts and fails with EOF.
 """
 import json
+import os
 import re
 import shlex
 import sys
 from pathlib import Path
 
-from commit_gate import HEREDOC, SEPARATOR
+from commit_gate import HEREDOC
 
-UPLOAD = re.compile(
-    r"^\s*(?:[({!]\s*|(?:do|then|else|if|elif|while|until|xargs|time)\s+"
-    r"|(?:env|command|exec|sudo|nohup|nice|stdbuf)(?:\s+-\S+)*\s+|timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\S+\s+"
-    r"|\w+=(?:'[^']*'|\"[^\"]*\"|\S*)\s+|(?:ba|z|fi)?sh\s+-c\s+['\"])*(?:\S*/)?asciinema\s+upload(?=\s|$)([^&<>]*)")
-# Command substitutions outside single quotes run too: `echo $(asciinema upload ...)`.
-SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
-SINGLE_QUOTED = re.compile(r"'[^']*'")
-HELP = re.compile(r"\s(?:-h|--help)(?=\s|$)")
+OPERATOR_CHARS = set(";&|()<>\n")
+# Words before a command name at command position, and wrappers that run the words after their flags.
+KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "xargs"}
+WRAPPERS = {"env", "command", "exec", "sudo", "nohup", "nice", "stdbuf", "timeout"}
+TIMEOUT_VALUE_FLAGS = {"-s", "--signal", "-k", "--kill-after"}
+SHELLS = {"bash", "sh", "zsh", "fish"}
+ASSIGNMENT = re.compile(r"^\w+=")
 LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
 SERVER = "--server-url https://asciinema.org </dev/null"
 
 
+def words(command):
+    """Shell words of a command with quotes removed; operators and unquoted newlines are words of their own."""
+    lex = shlex.shlex(HEREDOC.sub(r"<<\2", command), posix=True, punctuation_chars="".join(OPERATOR_CHARS))
+    lex.whitespace, lex.whitespace_split = " \t\r", True
+    return list(lex)
+
+
+def uploads(command):
+    """Yield the argument words of each `asciinema upload` at command position, also inside `sh -c '...'`."""
+    ws, i, start = words(command), 0, True
+    while i < len(ws):
+        word = ws[i].lstrip("`")
+        start = start or ws[i].startswith("`")
+        if ws[i] and set(ws[i]) <= OPERATOR_CHARS:
+            start, i = True, i + 1
+        elif not start or word in KEYWORDS or ASSIGNMENT.match(word):
+            i += 1
+        elif word in WRAPPERS:
+            i += 1
+            while i < len(ws) and ws[i].startswith("-"):
+                i += 2 if word == "timeout" and ws[i] in TIMEOUT_VALUE_FLAGS else 1
+            i += word == "timeout"
+        elif os.path.basename(word) in SHELLS and ws[i + 1:i + 2] == ["-c"] and i + 2 < len(ws):
+            yield from uploads(ws[i + 2])
+            start, i = False, i + 3
+        elif os.path.basename(word) == "asciinema" and ws[i + 1:i + 2] == ["upload"]:
+            end = next((j for j in range(i + 2, len(ws)) if ws[j] and set(ws[j]) <= OPERATOR_CHARS), len(ws))
+            yield [w.rstrip("`") for w in ws[i + 2:end]]
+            start, i = False, end
+        else:
+            start, i = False, i + 1
+
+
 def cast_argument(args):
-    try:
-        words = iter(shlex.split(args))
-    except ValueError:
-        words = iter(shlex.split(args.rstrip("'\"")))
-    for word in words:
+    args = iter(args)
+    for word in args:
         if word == "--server-url":
-            next(words, None)
+            next(args, None)
         elif not word.startswith("-"):
             return word
     return None
 
 
 def violation(command, cwd):
-    command = HEREDOC.sub(r"<<\2", command)
-    inner = [a or b for a, b in SUBSTITUTION.findall(SINGLE_QUOTED.sub("", command))]
-    for segment in [part for text in [command, *inner] for part in SEPARATOR.split(text)]:
-        match = UPLOAD.match(segment)
-        if not match or HELP.search(match.group(1)):
+    if "asciinema" not in command:
+        return None
+    try:
+        found = list(uploads(command))
+    except ValueError:
+        return "Cannot split this command into shell words to check its `asciinema upload`; fix its quoting."
+    for args in found:
+        if {"-h", "--help"} & set(args):
             continue
-        if "--server-url" not in match.group(1) and "ASCIINEMA_SERVER_URL=" not in command:
+        if not any(a.startswith("--server-url") for a in args) and "ASCIINEMA_SERVER_URL=" not in command:
             return f"`asciinema upload` needs `{SERVER}`; without a server URL it prompts and fails with EOF."
-        try:
-            name = cast_argument(match.group(1))
-        except ValueError:
-            return f"Cannot parse the cast name in `asciinema upload`; quote it plainly: {match.group(1).strip()}"
+        name = cast_argument(args)
         if name is None or "$" in name:
             return f"Name the cast literally in `asciinema upload` so its contents can be checked: {name}"
         path = Path(cwd, Path(name).expanduser())

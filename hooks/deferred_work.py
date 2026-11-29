@@ -12,7 +12,7 @@ import sys
 from korean_reply import final_texts
 
 DEFERRAL = re.compile(
-    r"다음\s*세션|(?:다음\s*번에|나중에)\s*(?:하(?!면)|(?:진행|처리|확인)(?!하?면))|후속\s*작업(?:[은는이가](?=\s))?(?![가-힣])(?!\s*:?\s*없)|"
+    r"다음\s*세션|(?:다음\s*번에|나중에)\s*(?:하(?!면)|(?:진행|처리|확인)(?!하?면))|후속\s*작업(?!\s*:?\s*(?:[은는이가]\s*)?없)|"
     r"남은\s*(?:일|작업)(?:[은는이가](?=\s))?(?![가-힣])(?!\s*:?\s*(?:0\s*건|없))|"
     r"(?i:next session|follow-up (?:work|task|session)|later session|remaining(?: work)?:(?!\s*(?:0|none)\b))"
 )
