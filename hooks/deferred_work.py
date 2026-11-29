@@ -19,10 +19,14 @@ DEFERRAL = re.compile(
 
 
 def main():
-    data = json.load(sys.stdin)
-    if data.get("stop_hook_active") or not data.get("transcript_path"):
+    try:
+        data = json.load(sys.stdin)
+        if data.get("stop_hook_active") or not data.get("transcript_path"):
+            return
+        deferred = any(DEFERRAL.search(text) for text in final_texts(data))
+    except (ValueError, AttributeError, TypeError, OSError):
         return
-    if any(DEFERRAL.search(text) for text in final_texts(data)):
+    if deferred:
         print(json.dumps({
             "decision": "block",
             "reason": "The reply leaves work for later. Do every remaining authorized item now. Report an item "
