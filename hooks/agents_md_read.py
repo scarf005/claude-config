@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-from commit_gate import own_transcript, tool_uses
+from commit_gate import tool_uses, transcript_lines
 
 EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
 
@@ -68,8 +68,7 @@ def main():
             return
         args = data.get("tool_input") or {}
         path = args.get("file_path") or args.get("notebook_path") or ""
-        with open(own_transcript(data)) as f:
-            reads = [a.get("file_path", "") for name, a in tool_uses(f) if name == "Read"]
+        reads = [a.get("file_path", "") for name, a in tool_uses(transcript_lines(data)) if name == "Read"]
         missing = unread(path, reads)
     except (ValueError, KeyError, TypeError, OSError):
         return

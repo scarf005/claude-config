@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-from commit_gate import own_transcript, tool_uses
+from commit_gate import tool_uses, transcript_lines
 
 PROSE = re.compile(r"(?i)(?:\.(?:md|mdx|rst|txt)|/\.github/(?:ISSUE_TEMPLATE/[^/]+|pull_request_template[^/]*))$")
 NOTES = re.compile(r"/memory/|/\.claude/context/|^/tmp/")
@@ -32,8 +32,7 @@ def main():
         path = data["tool_input"].get("file_path") or ""
         if not PROSE.search(path) or NOTES.search(path):
             return
-        with open(own_transcript(data)) as f:
-            steps = missing(f.readlines())
+        steps = missing(transcript_lines(data))
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         return
     if steps:

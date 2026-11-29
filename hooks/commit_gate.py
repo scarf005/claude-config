@@ -28,16 +28,29 @@ EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?(.*?\n).*?^\s*\1\s*$", re.S | re.M)
 
 
-def own_transcript(data):
-    """Return the transcript of the agent that makes the tool call.
+def transcript_lines(data):
+    """Return the transcript lines of the agent that makes the tool call.
 
     A subagent's hook input carries the parent's transcript_path plus agent_id. The subagent's own transcript is
-    <parent path without .jsonl>/subagents/agent-<agent_id>.jsonl. Return the parent path when that file is missing.
+    <parent path without .jsonl>/subagents/agent-<agent_id>.jsonl; read the parent path when that file is missing.
+    A fork's file starts with a fork-context-ref line. Put the parent transcript up to its parentLastUuid entry,
+    the history the fork inherited, before the fork's own lines. Raise OSError when no transcript is readable.
     """
     path = data.get("transcript_path", "")
     own = os.path.join(os.path.splitext(path)[0], "subagents", f"agent-{data['agent_id']}.jsonl") \
         if data.get("agent_id") else path
-    return own if os.path.isfile(own) else path
+    with open(own if os.path.isfile(own) else path) as f:
+        lines = f.readlines()
+    ref = json.loads(lines[0]) if lines and '"fork-context-ref"' in lines[0] else {}
+    if not ref.get("parentLastUuid"):
+        return lines
+    inherited = []
+    with open(os.path.join(os.path.dirname(path), f"{ref.get('parentSessionId')}.jsonl")) as f:
+        for line in f:
+            inherited.append(line)
+            if ref["parentLastUuid"] in line and json.loads(line).get("uuid") == ref["parentLastUuid"]:
+                break
+    return inherited + lines[1:]
 
 
 def has(pattern, command):
@@ -92,8 +105,7 @@ def main():
         data = json.load(sys.stdin)
         if not has(COMMIT, data["tool_input"]["command"]):
             return
-        with open(own_transcript(data)) as f:
-            lines = f.readlines()
+        lines = transcript_lines(data)
         dirty = needs_review(lines)
         unhumanized = needs_humanizer(lines)
     except (ValueError, KeyError, TypeError, OSError):

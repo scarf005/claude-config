@@ -12,7 +12,7 @@ import re
 import shlex
 import sys
 
-from commit_gate import own_transcript
+from commit_gate import transcript_lines
 
 REPO = r"(?:(?:-R|--repo)(?:\s+|=)?\S+\s+)?"
 API_WRITE = (
@@ -28,7 +28,7 @@ PR_WRITE = re.compile(
     rf"\bgh\s+pr\s+{REPO}create\b|\bgh\s+pr\s+{REPO}edit\b[^\n]*\s(?:--title\b|--body\b|--body-file\b|-[tbF])|"
     + API_WRITE.format(kind="pulls", mutation="PullRequest")
 )
-LOADED = re.compile(r'"skill"\s*:\s*"pr-writing"')
+LOADED = re.compile(r'"skill"\s*:\s*"pr-writing"|<command-name>pr-writing</command-name>')
 WRITER = "pr-writer"
 BRIEF_LIMIT = 600
 TICKED_ISSUE_BOX = re.compile(r"^\s*- \[[xX]\] I linked any relevant issues.*$", re.M)
@@ -77,11 +77,10 @@ def writes_pr(command):
     return any(PR_WRITE.search(s) for s in segments(command))
 
 
-def skill_loaded(transcript_path):
+def skill_loaded(data):
     try:
-        with open(transcript_path, encoding="utf-8") as f:
-            return LOADED.search(f.read()) is not None
-    except OSError:
+        return LOADED.search("".join(transcript_lines(data))) is not None
+    except (OSError, ValueError):
         return False
 
 
@@ -253,7 +252,7 @@ def deny_reason(data):
             f"Write PR titles and bodies only through the `{WRITER}` agent: Agent with subagent_type `{WRITER}` and a "
             f"brief within {BRIEF_LIMIT} characters. Do not reach the same effect through another command."
         )
-    if writes_body(command) and not skill_loaded(own_transcript(data)):
+    if writes_body(command) and not skill_loaded(data):
         return (
             "Load the `pr-writing` skill before writing an issue title or body, then retry. "
             "If a command is blocked, report the blocker; do not reach the same effect through another command."
