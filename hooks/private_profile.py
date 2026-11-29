@@ -23,14 +23,15 @@ LAUNCHERS = {"timeout", "strace", "nohup", "stdbuf", "gdb", "valgrind", "flock",
 # Launchers that take one positional word before the command: `timeout 60`, `flock FILE`.
 VALUE_LAUNCHERS = {"timeout", "flock"}
 DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
-PATH_WORD = re.compile(r"[\w./~${}+-]+")
+PATH_WORD = re.compile(r"(?:\$\([^()]*\)|`[^`]*`|[^\s'\"()=])+")
 INFO_FLAGS = {"--help", "--version", "--paths"}
 FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
 READERS = {"rg", "cat", "sed", "git", "gh", "ls", "fd", "head", "tail", "wc", "echo", "printf", "cut", "ps", "pgrep", "pidof"}
-WRAPPERS = {"env", "exec", "time", "nice", "command", "sudo", "then", "do", "else", "if", "elif", "while", "until", "{",
-            "(", "!"}
+WRAPPERS = {"env", "exec", "time", "nice", "command", "sudo", "then", "do", "else", "{", "(", "!"}
+# Shell keywords that start a command only as its first word; inside python text `if` is no shell keyword.
+KEYWORDS = {"if", "elif", "while", "until"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 
@@ -68,7 +69,7 @@ def game_launch(command):
         if "/" in word and GAME.match(name) and PATH_WORD.fullmatch(word):
             return not INFO_FLAGS & set(words[i + 1:])
         if not (ASSIGNMENT.match(word) or name in WRAPPERS | LAUNCHERS or word.startswith("-") or value
-                or DURATION.fullmatch(word)):
+                or DURATION.fullmatch(word) or i == 0 and word in KEYWORDS):
             return False
         value = word.startswith("-") and "=" not in word or name in VALUE_LAUNCHERS
     return False
