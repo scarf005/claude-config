@@ -47,6 +47,13 @@ class CastUploadTest(unittest.TestCase):
         write_cast(self.dir / "a.cast", {**HEADER, "title": "Cataclysm-BN fix: anthill ramp"})
         self.assertIsNone(run_hook(f"{UPLOAD} a.cast </dev/null", self.dir))
 
+    def test_url_capture_after_clean_upload_passes(self):
+        # The sed and jq quotes hold unbalanced parens. They stay inside the quotes, so the clean upload passes.
+        write_cast(self.dir / "a.cast", HEADER)
+        self.assertIsNone(run_hook(f"url=$({UPLOAD} a.cast </dev/null | sed -n 's/.*(\\(https[^)]*\\)).*/\\1/p')",
+                                   self.dir))
+        self.assertIsNone(run_hook(f"{UPLOAD} a.cast && echo \"$(jq -r '\"\\(.id)\"' f)\"", self.dir))
+
     def test_upload_split_over_lines_reads_the_cast(self):
         # A backslash-newline inside the upload arguments joins the lines: a.cast is clean, so both forms pass.
         write_cast(self.dir / "a.cast", HEADER)
@@ -76,7 +83,7 @@ class CastUploadTest(unittest.TestCase):
                         "command -p {u} a.cast", "stdbuf -oL {u} a.cast", "FOO='a b' {u} a.cast",
                         "echo a#b; {u} a.cast", "echo hi # note\n{u} a.cast", 'echo "$({u} a.cast)"',
                         'git commit -m "use `{u} a.cast`"', "echo x`{u} a.cast`", "true && {u} a.cast",
-                        "cat <a 2>&1 | {u} a.cast"):
+                        "$(echo) {u} a.cast", "cat <a 2>&1 | {u} a.cast"):
             self.assertEqual(run_hook(command.format(u=UPLOAD), self.dir), "deny", command)
 
     def test_upload_of_tilde_cast_is_read(self):
@@ -103,15 +110,18 @@ class CastUploadTest(unittest.TestCase):
                         'git commit -m "fix: retry\n\nif asciinema upload fails, retry it"',
                         'git commit -m "x\n\n! asciinema upload is broken"', "echo '|' asciinema upload a.cast",
                         'echo ";" asciinema upload a.cast', "echo $((1<<2)) asciinema upload a.cast",
-                        "cat <<<asciinema upload", "cat < asciinema upload", "printf $'don\\'t\\n'; asciinema play a.cast",
+                        "cat <<<asciinema upload", "cat < asciinema upload",
+                        "printf $'don\\'t\\n'; asciinema play a.cast",
                         "cat <<\\EOF\ndon't asciinema\nEOF"):
             self.assertIsNone(run_hook(command, self.dir), command)
 
-    def test_long_option_list_returns_at_once(self):
-        # `timeout -a -a ... x` with 30 flags and no upload returns in under 1 s.
-        started = time.monotonic()
-        self.assertIsNone(run_hook("timeout " + "-a " * 30 + "x", self.dir))
-        self.assertLess(time.monotonic() - started, 1)
+    def test_long_commands_return_at_once(self):
+        # `timeout` with 30 flags and no upload, and "upload" before 20000 mentions of asciinema, each return in
+        # under 1 s.
+        for command in ("timeout " + "-a " * 30 + "x", "echo upload; " + "asciinema " * 20000):
+            started = time.monotonic()
+            self.assertIsNone(run_hook(command, self.dir))
+            self.assertLess(time.monotonic() - started, 1)
 
     def test_input_without_a_command_passes_silently(self):
         # `tool_input: null` and `"command": null` print nothing and exit 0.
