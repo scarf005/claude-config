@@ -33,6 +33,11 @@ class DeferredWorkTest(unittest.TestCase):
     def test_finished_report_passes(self):
         self.assertIsNone(run_hook("녹화 10건 완료했습니다. 확인: 전체 테스트, 1212개 통과"))
 
+    def test_phrases_that_only_contain_a_deferral_word_pass(self):
+        for reply in ("다음번에는 준비할까요?", "세이브를 불러오고 나중에 마지막 제작을 누르면 크래시가 났습니다.",
+                      "남은 일정은 없습니다", "남은 일수 3", "#11072의 follow-up PR입니다", "확인: 남은 작업 0건"):
+            self.assertIsNone(run_hook(reply), reply)
+
     def test_second_stop_after_a_block_passes(self):
         self.assertIsNone(run_hook("남은 일: 선생님 승인 대기", active=True))
 

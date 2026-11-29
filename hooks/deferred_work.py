@@ -12,8 +12,8 @@ import sys
 from korean_reply import final_texts
 
 DEFERRAL = re.compile(
-    r"다음\s*세션|다음\s*번에|나중에|후속\s*작업|남은\s*(?:일|작업)|"
-    r"(?i:next session|follow-up|later session|remaining(?: work)?:)"
+    r"다음\s*세션|(?:다음\s*번에|나중에)\s*(?:하|진행|처리|확인)|후속\s*작업|남은\s*(?:일|작업)(?![가-힣]|\s*0\s*건)|"
+    r"(?i:next session|follow-up (?:work|task|session)|later session|remaining(?: work)?:)"
 )
 
 
