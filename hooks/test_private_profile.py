@@ -33,11 +33,24 @@ class PrivateProfileTest(unittest.TestCase):
         self.assertIsNotNone(violation("env -u DISPLAY ./out/build/linux-full/src/cataclysm-bn-tiles --check-mods"))
         self.assertIsNotNone(violation("cd before && timeout 60 ./cataclysm-bn"))
         self.assertIsNone(violation("./out/build/linux-curses/src/cataclysm-bn --check-mods --configdir ud/config/"))
+        for command in ("./cataclysm-bn-tiles 2>&1 | tail", "strace -f -o log ./b/cataclysm-bn-tiles --check-mods",
+                        "env -u WAYLAND_DISPLAY timeout 900 SDL_VIDEO_DRIVER=offscreen ./b/cataclysm-bn-tiles --lua-doc d"):
+            self.assertIsNotNone(violation(command), command)
 
     def test_build_target_or_copy_of_game_binary_passes(self):
         self.assertIsNone(violation("cmake --build out/build/linux-full --target cataclysm-bn-tiles cata_test-tiles"))
         self.assertIsNone(violation('cp out/build/linux-curses/src/cataclysm-bn "$2/"'))
         self.assertIsNone(violation("./out/build/linux-full/tests/cata_test-tiles -w NoTests"))
+
+    def test_game_binary_as_argument_or_info_flag_passes(self):
+        # A path read by another tool, a data directory, and --help, --version or --paths start no profile access.
+        for command in ("ldd ./cataclysm-bn-tiles", "find src -newer out/build/linux-curses/src/cataclysm-bn -type f",
+                        "cd ~/.local/share/cataclysm-bn", "D=~/.local/share/cataclysm-bn",
+                        "ninja -C out/build/linux-full src/cataclysm-bn-tiles", "./b/cataclysm-bn-tiles --help 2>&1 | head",
+                        "env -u DISPLAY timeout 30 ./b/cataclysm-bn --version", "./b/cataclysm-bn --paths",
+                        "ls -l out/build/linux-curses/src/cataclysm-bn\necho done",
+                        "bash run_game.sh a b /x/out/build/linux-full/src/cataclysm-bn-tiles"):
+            self.assertIsNone(violation(command), command)
 
     def test_configdir_or_xdg_config_home_passes(self):
         self.assertIsNone(violation("gamescope -- game --userdir ud/ --configdir ud/config/"))
