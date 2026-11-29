@@ -46,6 +46,29 @@ class AgentsMdReadTest(unittest.TestCase):
         self.assertEqual(self.run_hook(self.root / "a.cpp", [], [self.root / "AGENTS.md"]), "")
         self.assertIn('"deny"', self.run_hook(self.root / "a.cpp", [self.root / "AGENTS.md"], []))
 
+    def test_fork_edit_counts_reads_the_fork_inherited(self):
+        # A fork's file starts with a fork-context-ref line that points at the parent transcript t.jsonl and
+        # the last parent entry the fork got (uuid u1). Count a parent Read of AGENTS.md at u1. Ignore one
+        # the parent made after the fork point (u2).
+        def read(uuid, path):
+            return json.dumps({"type": "assistant", "uuid": uuid, "message": {"content": [
+                {"type": "tool_use", "name": "Read", "input": {"file_path": str(path)}}]}}) + "\n"
+
+        fork = Path(self.temp.name, "t/subagents/agent-f1.jsonl")
+        fork.parent.mkdir(parents=True)
+        fork.write_text(json.dumps({"type": "fork-context-ref", "parentSessionId": "t", "parentLastUuid": "u1"}))
+        parent = Path(self.temp.name, "t.jsonl")
+        data = {"tool_name": "Edit", "tool_input": {"file_path": str(self.root / "a.cpp")},
+                "transcript_path": str(parent), "agent_id": "f1"}
+
+        def run(text):
+            parent.write_text(text)
+            return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), capture_output=True,
+                                  text=True, check=True).stdout
+
+        self.assertEqual(run(read("u1", self.root / "AGENTS.md")), "")
+        self.assertIn('"deny"', run(read("u1", "x.txt") + read("u2", self.root / "AGENTS.md")))
+
     def test_denies_edit_until_root_agents_md_is_read(self):
         # Editing repo/src/a.cpp with no Read is denied and names repo/AGENTS.md; after the Read it passes.
         output = self.run_hook(self.root / "src/a.cpp", [])

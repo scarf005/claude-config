@@ -231,15 +231,15 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNone(brief_warning({"subagent_type": "pr-writer", "prompt": "Repo a/b, base main, head x."}))
 
     def test_skill_load_is_read_from_transcript(self):
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
-            f.write('{"name":"Skill","input":{"skill":"pr-writing"}}\n')
-            f.flush()
-            self.assertTrue(skill_loaded(f.name))
-        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
-            f.write('{"name":"Skill","input":{"skill":"humanizer"}}\n')
-            f.flush()
-            self.assertFalse(skill_loaded(f.name))
-        self.assertFalse(skill_loaded("/nonexistent"))
+        # A Skill call and a skill preloaded by agent frontmatter (<command-name> line) both count.
+        for line, loaded in [('{"name":"Skill","input":{"skill":"pr-writing"}}', True),
+                             ('{"type":"user","message":{"content":"<command-name>pr-writing</command-name>"}}', True),
+                             ('{"name":"Skill","input":{"skill":"humanizer"}}', False)]:
+            with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+                f.write(line + "\n")
+                f.flush()
+                self.assertEqual(skill_loaded({"transcript_path": f.name}), loaded, line)
+        self.assertFalse(skill_loaded({"transcript_path": "/nonexistent"}))
 
 
 if __name__ == "__main__":
