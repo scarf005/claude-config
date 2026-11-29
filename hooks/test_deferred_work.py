@@ -42,7 +42,8 @@ class DeferredWorkTest(unittest.TestCase):
     def test_finished_phrasings_pass(self):
         # "none left" in several forms and a bug description are no deferral.
         for reply in ("남은 작업 없음", "남은 일 없습니다.", "후속 작업: 없음", "Tests remaining: 0", "남은 작업: 없음",
-                      "남은 작업 : 없음", "후속 작업은 없습니다", "후속 작업이 없습니다",
+                      "남은 작업 : 없음", "후속 작업은 없습니다", "후속 작업이 없습니다", "후속 작업도 없습니다",
+                      "후속작업도 없음", "후속 작업들은 없습니다", "후속 작업도 남지 않았습니다",
                       "나중에 확인하면 크래시가 납니다"):
             self.assertIsNone(run_hook(reply), reply)
 
@@ -63,6 +64,7 @@ class DeferredWorkTest(unittest.TestCase):
         self.assertIsNone(run_hook('"후속 작업을", "후속 작업으로"처럼 조사가 붙은 표현도 잡습니다.'))
         self.assertIsNone(run_hook("“남은 일이 3건 있습니다”를 막습니다."))
         self.assertEqual(run_hook('"x"를 고쳤고 남은 일이 3건 있습니다'), "block")
+        self.assertEqual(run_hook('27" 모니터 캡처 뒤 남은 일이 3건, 출력은 "ok"'), "block")
 
     def test_unreadable_transcript_passes_silently(self):
         # A non-dict line, a truncated line and a missing file print nothing and exit 0.

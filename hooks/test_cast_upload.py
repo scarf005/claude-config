@@ -47,6 +47,12 @@ class CastUploadTest(unittest.TestCase):
         write_cast(self.dir / "a.cast", {**HEADER, "title": "Cataclysm-BN fix: anthill ramp"})
         self.assertIsNone(run_hook(f"{UPLOAD} a.cast </dev/null", self.dir))
 
+    def test_upload_split_over_lines_reads_the_cast(self):
+        # A backslash-newline inside the upload arguments joins the lines: a.cast is clean, so both forms pass.
+        write_cast(self.dir / "a.cast", HEADER)
+        self.assertIsNone(run_hook(f"{UPLOAD} \\\n  a.cast", self.dir))
+        self.assertIsNone(run_hook("asciinema upload \\\n  --server-url https://asciinema.org a.cast", self.dir))
+
     def test_upload_with_server_option_first_still_reads_the_cast(self):
         write_cast(self.dir / "a.cast", HEADER, output="see /tmp/claude-1000/x/debug.log")
         self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny")
@@ -67,7 +73,9 @@ class CastUploadTest(unittest.TestCase):
                         "time {u} a.cast", "bash -c '{u} a.cast'", "if {u} a.cast; then :; fi", "{{ {u} a.cast; }}",
                         "! {u} a.cast", "echo $({u} a.cast)", "echo `{u} a.cast`", "env -i {u} a.cast",
                         "nice {u} a.cast", "sudo -E {u} a.cast", "timeout -s KILL 60 {u} a.cast",
-                        "command -p {u} a.cast", "stdbuf -oL {u} a.cast", "FOO='a b' {u} a.cast"):
+                        "command -p {u} a.cast", "stdbuf -oL {u} a.cast", "FOO='a b' {u} a.cast",
+                        "echo a#b; {u} a.cast", "echo hi # note\n{u} a.cast", 'echo "$({u} a.cast)"',
+                        'git commit -m "use `{u} a.cast`"', "echo x`{u} a.cast`"):
             self.assertEqual(run_hook(command.format(u=UPLOAD), self.dir), "deny", command)
 
     def test_upload_of_tilde_cast_is_read(self):
@@ -92,7 +100,10 @@ class CastUploadTest(unittest.TestCase):
                         'git commit -m "docs: mention \\$(asciinema upload a.cast)"',
                         "echo \"it's done\" ; git commit -m 'use `asciinema upload a.cast`'",
                         'git commit -m "fix: retry\n\nif asciinema upload fails, retry it"',
-                        'git commit -m "x\n\n! asciinema upload is broken"'):
+                        'git commit -m "x\n\n! asciinema upload is broken"', "echo '|' asciinema upload a.cast",
+                        'echo ";" asciinema upload a.cast', "echo $((1<<2)) asciinema upload a.cast",
+                        "cat <<<asciinema upload", "cat < asciinema upload", "printf $'don\\'t\\n'; asciinema play a.cast",
+                        "cat <<\\EOF\ndon't asciinema\nEOF"):
             self.assertIsNone(run_hook(command, self.dir), command)
 
     def test_long_option_list_returns_at_once(self):
