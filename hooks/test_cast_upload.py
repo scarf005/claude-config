@@ -56,7 +56,10 @@ class CastUploadTest(unittest.TestCase):
         # Nested double quotes, $'...', a # comment with an apostrophe, an escaped # and ${v// #/_} inside
         # $(...) also stay closed.
         for prefix in ('x=$(echo "$(echo "it\'s")")', "x=$(printf $'it\\'s')", "x=$(true # it's\n)",
-                       "x=$(ls a\\ #b)", "x=$(echo a\\\n#b)", 'v="a b"; x=$(echo ${v// #/_})'):
+                       "x=$(ls a\\ #b)", "x=$(echo a\\\n#b)", 'v="a b"; x=$(echo ${v// #/_})',
+                       "x=$(jq '{a:1}' f)", "x=$(awk '{print $1}' f)", 'x=$(echo "{a}")',
+                       "x=$(echo a\\\\ # it's\n)", "x=$(echo \\\n# it's\n)", "x=$(echo ${v:-'}'})",
+                       "x=$(echo $${a)"):
             self.assertIsNone(run_hook(f"{prefix}; {UPLOAD} a.cast", self.dir), prefix)
 
     def test_upload_split_over_lines_reads_the_cast(self):
