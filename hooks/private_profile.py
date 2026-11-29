@@ -13,10 +13,13 @@ import shlex
 import sys
 from pathlib import Path
 
+LAUNCH = re.compile(r"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b")
 # A game binary run by path (`./out/build/linux-full/src/cataclysm-bn-tiles --check-mods`) also writes
-# `~/.config/cataclysm-bn/debug.log`. A cmake `--target cataclysm-bn-tiles` or a `cp .../cataclysm-bn dir/` is no launch.
-GAME = r"/cataclysm(?:-bn)?(?:-tiles)?(?=\s+-|\s*$|[;&|)'\"])"
-LAUNCH = re.compile(rf"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b|{GAME}", re.M)
+# `~/.config/cataclysm-bn/debug.log`. Only the program at command position counts, past launchers and their
+# flags (`env -u X timeout 60`); `ldd`, `cp` or `cmake --target` with the path run no game.
+GAME = re.compile(r"^cataclysm(?:-bn)?(?:-tiles)?$")
+LAUNCHERS = {"timeout", "strace", "nohup", "stdbuf", "gdb", "valgrind"}
+INFO_FLAGS = {"--help", "--version", "--paths"}
 FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
@@ -49,6 +52,18 @@ def program(command):
         if not (ASSIGNMENT.match(word) or word in WRAPPERS):
             return Path(word).name
     return ""
+
+
+def game_launch(command):
+    """True when the command runs a Cataclysm binary by path, except for --help, --version or --paths."""
+    words, flag_value = command.split(), False
+    for i, word in enumerate(words):
+        if "/" in word and GAME.match(Path(word).name) and not ASSIGNMENT.match(word):
+            return not INFO_FLAGS & set(words[i + 1:])
+        if not (ASSIGNMENT.match(word) or word in WRAPPERS | LAUNCHERS or word.startswith("-") or flag_value):
+            return False
+        flag_value = word.startswith("-") or word == "timeout"
+    return False
 
 
 def shell_commands(text):
@@ -100,7 +115,8 @@ def fixed_socket(command):
 def violation(command):
     if ISOLATED.search(command):
         return None
-    return next((text for text in run_texts(command) if LAUNCH.search(text) and not ISOLATED.search(text)), None)
+    return next((text for text in run_texts(command) if not ISOLATED.search(text) and (
+        LAUNCH.search(text) or any(map(game_launch, shell_commands(text))))), None)
 
 
 def main():
