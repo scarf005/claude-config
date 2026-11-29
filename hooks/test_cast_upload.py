@@ -53,6 +53,9 @@ class CastUploadTest(unittest.TestCase):
         self.assertIsNone(run_hook(f"url=$({UPLOAD} a.cast </dev/null | sed -n 's/.*(\\(https[^)]*\\)).*/\\1/p')",
                                    self.dir))
         self.assertIsNone(run_hook(f"{UPLOAD} a.cast && echo \"$(jq -r '\"\\(.id)\"' f)\"", self.dir))
+        # Nested double quotes, $'...' and a # comment with an apostrophe inside $(...) also stay closed.
+        for prefix in ('x=$(echo "$(echo "it\'s")")', "x=$(printf $'it\\'s')", "x=$(true # it's\n)"):
+            self.assertIsNone(run_hook(f"{prefix}; {UPLOAD} a.cast", self.dir), prefix)
 
     def test_upload_split_over_lines_reads_the_cast(self):
         # A backslash-newline inside the upload arguments joins the lines: a.cast is clean, so both forms pass.
