@@ -58,6 +58,19 @@ class AgentsMdReadTest(unittest.TestCase):
         via.symlink_to(self.root)
         self.assertEqual(self.run_hook(via / "a.cpp", [via / "AGENTS.md"]), "")
 
+    def test_agents_md_linked_outside_repositories_needs_its_own_read(self):
+        # repo/AGENTS.md is a symlink to shared/RULES.md outside any repository. A Read of other/AGENTS.md, also
+        # outside a repository, does not cover it: deny the edit.
+        shared = Path(self.temp.name, "shared/RULES.md")
+        shared.parent.mkdir()
+        shared.write_text("rules\n")
+        os.remove(self.root / "AGENTS.md")
+        (self.root / "AGENTS.md").symlink_to(shared)
+        other = Path(self.temp.name, "other/AGENTS.md")
+        other.parent.mkdir()
+        other.write_text("x\n")
+        self.assertIn('"deny"', self.run_hook(self.root / "a.cpp", [other]))
+
     def test_subagent_edit_checks_the_subagent_transcript(self):
         # Claude Code gives a subagent's hook the parent transcript path plus agent_id. Allow the edit after a
         # Read of AGENTS.md in t/subagents/agent-a1.jsonl. Deny it when only the parent t.jsonl has the Read.

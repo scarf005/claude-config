@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -86,8 +87,19 @@ class CastUploadTest(unittest.TestCase):
     def test_prose_that_mentions_the_command_passes(self):
         # `asciinema upload` inside a commit message, an echo string, a heredoc body, or with -h is no upload.
         for command in ('git commit -m "docs: explain asciinema upload of casts"', 'echo "asciinema upload a.cast"',
-                        "cat > doc.md <<EOF\nRun asciinema upload x.cast\nEOF", "asciinema upload -h"):
+                        "cat > doc.md <<EOF\nRun asciinema upload x.cast\nEOF", "asciinema upload -h",
+                        'git commit -m "docs: run \\`asciinema upload a.cast\\` with a server"',
+                        'git commit -m "docs: mention \\$(asciinema upload a.cast)"',
+                        "echo \"it's done\" ; git commit -m 'use `asciinema upload a.cast`'",
+                        'git commit -m "fix: retry\n\nif asciinema upload fails, retry it"',
+                        'git commit -m "x\n\n! asciinema upload is broken"'):
             self.assertIsNone(run_hook(command, self.dir), command)
+
+    def test_long_option_list_returns_at_once(self):
+        # `timeout -a -a ... x` with 30 flags and no upload returns in under 1 s.
+        started = time.monotonic()
+        self.assertIsNone(run_hook("timeout " + "-a " * 30 + "x", self.dir))
+        self.assertLess(time.monotonic() - started, 1)
 
     def test_input_without_a_command_passes_silently(self):
         # `tool_input: null` and `"command": null` print nothing and exit 0.

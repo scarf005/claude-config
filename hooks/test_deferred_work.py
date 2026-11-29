@@ -48,7 +48,8 @@ class DeferredWorkTest(unittest.TestCase):
 
     def test_listed_remaining_work_is_blocked(self):
         # A "remaining work" list sentence and a counted remainder both defer work.
-        for reply in ("남은 작업은 다음과 같습니다: 캡처 8건", "남은 일이 3건 있습니다"):
+        for reply in ("남은 작업은 다음과 같습니다: 캡처 8건", "남은 일이 3건 있습니다", "후속 작업을 다음에 진행하겠습니다",
+                      "후속 작업으로 캡처 8건이 남았습니다", "후속 작업도 필요합니다"):
             self.assertEqual(run_hook(reply), "block", reply)
 
     def test_quoted_examples_in_code_pass(self):
