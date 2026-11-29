@@ -40,6 +40,13 @@ class AgentsMdReadTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(data), capture_output=True,
                               text=True, check=True).stdout
 
+    def test_read_through_a_symlink_counts(self):
+        # CLAUDE.md in another directory is a symlink to repo/AGENTS.md. A Read of the link allows the edit.
+        link = Path(self.temp.name, "cfg/CLAUDE.md")
+        link.parent.mkdir()
+        link.symlink_to(self.root / "AGENTS.md")
+        self.assertEqual(self.run_hook(self.root / "a.cpp", [link]), "")
+
     def test_subagent_edit_checks_the_subagent_transcript(self):
         # Claude Code gives a subagent's hook the parent transcript path plus agent_id. Allow the edit after a
         # Read of AGENTS.md in t/subagents/agent-a1.jsonl. Deny it when only the parent t.jsonl has the Read.
