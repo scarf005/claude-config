@@ -13,8 +13,12 @@ from pathlib import Path
 from commit_gate import HEREDOC, SEPARATOR
 
 UPLOAD = re.compile(
-    r"^\s*(?:\(\s*|(?:do|then|else|env|command|exec|sudo|time|nohup|timeout\s+\S+)\s+|\w+=\S*\s+"
-    r"|(?:ba|z|fi)?sh\s+-c\s+['\"])*(?:\S*/)?asciinema\s+upload(?=\s|$)([^&<>]*)")
+    r"^\s*(?:[({!]\s*|(?:do|then|else|if|elif|while|until|xargs|time)\s+"
+    r"|(?:env|command|exec|sudo|nohup|nice|stdbuf)(?:\s+-\S+)*\s+|timeout(?:\s+-\S+(?:\s+\S+)?)*\s+\S+\s+"
+    r"|\w+=(?:'[^']*'|\"[^\"]*\"|\S*)\s+|(?:ba|z|fi)?sh\s+-c\s+['\"])*(?:\S*/)?asciinema\s+upload(?=\s|$)([^&<>]*)")
+# Command substitutions outside single quotes run too: `echo $(asciinema upload ...)`.
+SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+SINGLE_QUOTED = re.compile(r"'[^']*'")
 HELP = re.compile(r"\s(?:-h|--help)(?=\s|$)")
 LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
 SERVER = "--server-url https://asciinema.org </dev/null"
@@ -34,7 +38,9 @@ def cast_argument(args):
 
 
 def violation(command, cwd):
-    for segment in SEPARATOR.split(HEREDOC.sub(r"<<\2", command)):
+    command = HEREDOC.sub(r"<<\2", command)
+    inner = [a or b for a, b in SUBSTITUTION.findall(SINGLE_QUOTED.sub("", command))]
+    for segment in [part for text in [command, *inner] for part in SEPARATOR.split(text)]:
         match = UPLOAD.match(segment)
         if not match or HELP.search(match.group(1)):
             continue

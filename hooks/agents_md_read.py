@@ -57,8 +57,9 @@ def required(path):
 
 def unread(path, read_paths):
     """AGENTS.md files that apply to path and that no Read in read_paths covers."""
-    done = {key(p) for p in map(os.path.realpath, read_paths) if os.path.basename(p) == "AGENTS.md"}
-    return [p for p in required(path) if key(p) not in done]
+    real = os.path.realpath
+    done = {key(real(p)) for p in read_paths if "AGENTS.md" in (os.path.basename(p), os.path.basename(real(p)))}
+    return [p for p in required(path) if key(real(p)) not in done]
 
 
 def main():
