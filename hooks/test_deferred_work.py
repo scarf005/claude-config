@@ -58,6 +58,12 @@ class DeferredWorkTest(unittest.TestCase):
         self.assertIsNone(run_hook("```\n남은 일이 3건 있습니다\n```\n수정 완료했습니다."))
         self.assertEqual(run_hook("`x` 고쳤고 남은 일이 3건 있습니다"), "block")
 
+    def test_quoted_examples_in_double_quotes_pass(self):
+        # Pass a deferral phrase inside "..." or “...”, a quoted example. Block one outside the quotes.
+        self.assertIsNone(run_hook('"후속 작업을", "후속 작업으로"처럼 조사가 붙은 표현도 잡습니다.'))
+        self.assertIsNone(run_hook("“남은 일이 3건 있습니다”를 막습니다."))
+        self.assertEqual(run_hook('"x"를 고쳤고 남은 일이 3건 있습니다'), "block")
+
     def test_unreadable_transcript_passes_silently(self):
         # A non-dict line, a truncated line and a missing file print nothing and exit 0.
         self.assertIsNone(run_hook("", raw='[1]\n{"type": "user"'))
