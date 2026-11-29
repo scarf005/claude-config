@@ -16,8 +16,8 @@ DEFERRAL = re.compile(
     r"남은\s*(?:일|작업)(?:[은는이가](?=\s))?(?![가-힣])(?!\s*:?\s*(?:0\s*건|없))|"
     r"(?i:next session|follow-up (?:work|task|session)|later session|remaining(?: work)?:(?!\s*(?:0|none)\b))"
 )
-# Skip inline code and code blocks. A reply quotes example phrases there.
-CODE = re.compile(r"```.*?(?:```|$)|`[^`\n]*`", re.S)
+# Skip inline code, code blocks and double-quoted text. A reply quotes example phrases there.
+CODE = re.compile(r"```.*?(?:```|$)|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”", re.S)
 
 
 def main():
