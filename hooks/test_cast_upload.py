@@ -60,6 +60,26 @@ class CastUploadTest(unittest.TestCase):
     def test_search_for_upload_text_passes(self):
         self.assertIsNone(run_hook("rg -n 'asciinema upload' notes.txt; echo '`asciinema upload <out.cast>`'", self.dir))
 
+    def test_upload_behind_a_command_prefix_is_checked(self):
+        write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})
+        for command in ("timeout 60 {u} a.cast", "/usr/bin/{u} a.cast", "nohup {u} a.cast", "sudo {u} a.cast",
+                        "time {u} a.cast", "bash -c '{u} a.cast'"):
+            self.assertEqual(run_hook(command.format(u=UPLOAD), self.dir), "deny", command)
+
+    def test_upload_of_tilde_cast_is_read(self):
+        with tempfile.TemporaryDirectory() as home:
+            write_cast(Path(home, "a.cast"), {**HEADER, "command": "./game"})
+            event = {"tool_name": "Bash", "cwd": "/", "tool_input": {"command": f"{UPLOAD} ~/a.cast"}}
+            out = subprocess.run([sys.executable, str(HOOK)], env={"HOME": home}, input=json.dumps(event),
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertIn('"deny"', out)
+
+    def test_upload_of_unreadable_cast_is_denied(self):
+        self.assertEqual(run_hook(f"{UPLOAD} missing.cast", self.dir), "deny")
+
+    def test_upload_with_unparsable_quoting_is_denied(self):
+        self.assertEqual(run_hook(f'{UPLOAD} "/abs/a;b.cast"', self.dir), "deny")
+
     def test_other_asciinema_commands_pass(self):
         write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})
         self.assertIsNone(run_hook("asciinema play a.cast", self.dir))
