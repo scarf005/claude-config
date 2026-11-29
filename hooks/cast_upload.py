@@ -27,10 +27,10 @@ def closing(text, i, opener, closer):
     """Index just past the `closer` that balances the `opener` at text[i - 1]."""
     depth = 1
     while i < len(text) and depth:
-        if opener == "(" and (text[i] in "'\"" or text[i:i + 2] == "$'"):
-            i = quote_end(text, i)
+        if opener == "(" and (text[i] in "'\"" or text[i] == "$" and text[i + 1:i + 2] in ("'", "{")):
+            i = closing(text, i + 2, "{", "}") if text[i + 1:i + 2] == "{" else quote_end(text, i)
             continue
-        if opener == "(" and text[i] == "#" and text[i - 1] in " \t\n;&|(":
+        if opener == "(" and text[i] == "#" and text[i - 1] in " \t\n;&|(" and text[i - 2:i - 1] != "\\":
             i = text.index("\n", i)
             continue
         depth += (text[i] == opener) - (text[i] == closer)
