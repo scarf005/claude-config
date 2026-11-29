@@ -34,7 +34,10 @@ class PrivateProfileTest(unittest.TestCase):
         self.assertIsNotNone(violation("cd before && timeout 60 ./cataclysm-bn"))
         self.assertIsNone(violation("./out/build/linux-curses/src/cataclysm-bn --check-mods --configdir ud/config/"))
         for command in ("./cataclysm-bn-tiles 2>&1 | tail", "strace -f -o log ./b/cataclysm-bn-tiles --check-mods",
-                        "env -u WAYLAND_DISPLAY timeout 900 SDL_VIDEO_DRIVER=x ./b/cataclysm-bn-tiles --lua-doc d"):
+                        "env -u WAYLAND_DISPLAY timeout 900 SDL_VIDEO_DRIVER=x ./b/cataclysm-bn-tiles --lua-doc d",
+                        "timeout -k 5 60 ./b/cataclysm-bn-tiles --check-mods", "/usr/bin/time -v ./b/cataclysm-bn",
+                        "flock /run/l.lock systemd-run --user --wait -p MemoryMax=8G ./b/cataclysm-bn --check-mods",
+                        "if ./b/cataclysm-bn --check-mods; then :; fi"):
             self.assertIsNotNone(violation(command), command)
 
     def test_build_target_or_copy_of_game_binary_passes(self):
@@ -49,7 +52,8 @@ class PrivateProfileTest(unittest.TestCase):
                         "ninja -C out/build/linux-full src/cataclysm-bn-tiles", "./b/cataclysm-bn-tiles --help | head",
                         "env -u DISPLAY timeout 30 ./b/cataclysm-bn --version", "./b/cataclysm-bn --paths",
                         "ls -l out/build/linux-curses/src/cataclysm-bn\necho done",
-                        "bash run_game.sh a b /x/out/build/linux-full/src/cataclysm-bn-tiles"):
+                        "bash run_game.sh a b /x/out/build/linux-full/src/cataclysm-bn-tiles",
+                        "python3 - <<'EOF'\nold='  check(\"./cataclysm-bn-tiles --check-mods\")'\nEOF"):
             self.assertIsNone(violation(command), command)
 
     def test_configdir_or_xdg_config_home_passes(self):
