@@ -28,6 +28,17 @@ class PrivateProfileTest(unittest.TestCase):
     def test_userdir_without_configdir_is_denied(self):
         self.assertIsNotNone(violation("./cataclysm-bn-tiles --userdir ud/ --world test"))
 
+    def test_game_binary_run_by_path_is_denied(self):
+        # `--check-mods` without --configdir appended to the user's ~/.config/cataclysm-bn/debug.log
+        self.assertIsNotNone(violation("env -u DISPLAY ./out/build/linux-full/src/cataclysm-bn-tiles --check-mods"))
+        self.assertIsNotNone(violation("cd before && timeout 60 ./cataclysm-bn"))
+        self.assertIsNone(violation("./out/build/linux-curses/src/cataclysm-bn --check-mods --configdir ud/config/"))
+
+    def test_build_target_or_copy_of_game_binary_passes(self):
+        self.assertIsNone(violation("cmake --build out/build/linux-full --target cataclysm-bn-tiles cata_test-tiles"))
+        self.assertIsNone(violation('cp out/build/linux-curses/src/cataclysm-bn "$2/"'))
+        self.assertIsNone(violation("./out/build/linux-full/tests/cata_test-tiles -w NoTests"))
+
     def test_configdir_or_xdg_config_home_passes(self):
         self.assertIsNone(violation("gamescope -- game --userdir ud/ --configdir ud/config/"))
         self.assertIsNone(violation("XDG_CONFIG_HOME=/tmp/x gamescope -- godot"))
@@ -68,7 +79,6 @@ class PrivateProfileTest(unittest.TestCase):
 
     def test_unrelated_commands_pass(self):
         self.assertIsNone(violation("gamescopectl screenshot shot.png"))
-        self.assertIsNone(violation("./cataclysm-bn-tiles --check-mods"))
         self.assertIsNone(run_hook("gamescope", tool="Read"))
 
 

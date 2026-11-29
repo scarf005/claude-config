@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook: deny app launches that would read and write the user's real profile.
 
-An automated launch under gamescope or xvfb-run, or a Cataclysm launch with `--userdir`/`--world`,
+An automated launch under gamescope or xvfb-run, or any Cataclysm game binary run by path,
 must isolate its config: `--configdir`, `XDG_CONFIG_HOME=` or `HOME=`. `--userdir` alone still
 writes `~/.config/cataclysm-bn/options.json`. Checks every command of the Bash line except searches
 and process listings (`pgrep gamescope`), with the text of every script that command names, since
@@ -13,7 +13,10 @@ import shlex
 import sys
 from pathlib import Path
 
-LAUNCH = re.compile(r"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b")
+# A game binary run by path (`./out/build/linux-full/src/cataclysm-bn-tiles --check-mods`) also writes
+# `~/.config/cataclysm-bn/debug.log`. A cmake `--target cataclysm-bn-tiles` or a `cp .../cataclysm-bn dir/` is no launch.
+GAME = r"/cataclysm(?:-bn)?(?:-tiles)?(?=\s+-|\s*$|[;&|)'\"])"
+LAUNCH = re.compile(rf"\bgamescope\b(?!ctl)|\bxvfb-run\b|--userdir\b|--world\b|{GAME}", re.M)
 FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
