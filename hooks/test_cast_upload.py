@@ -63,7 +63,10 @@ class CastUploadTest(unittest.TestCase):
     def test_upload_behind_a_command_prefix_is_checked(self):
         write_cast(self.dir / "a.cast", {**HEADER, "command": "./game"})
         for command in ("timeout 60 {u} a.cast", "/usr/bin/{u} a.cast", "nohup {u} a.cast", "sudo {u} a.cast",
-                        "time {u} a.cast", "bash -c '{u} a.cast'"):
+                        "time {u} a.cast", "bash -c '{u} a.cast'", "if {u} a.cast; then :; fi", "{{ {u} a.cast; }}",
+                        "! {u} a.cast", "echo $({u} a.cast)", "echo `{u} a.cast`", "env -i {u} a.cast",
+                        "nice {u} a.cast", "sudo -E {u} a.cast", "timeout -s KILL 60 {u} a.cast",
+                        "command -p {u} a.cast", "stdbuf -oL {u} a.cast", "FOO='a b' {u} a.cast"):
             self.assertEqual(run_hook(command.format(u=UPLOAD), self.dir), "deny", command)
 
     def test_upload_of_tilde_cast_is_read(self):

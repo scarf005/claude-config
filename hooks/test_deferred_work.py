@@ -41,7 +41,8 @@ class DeferredWorkTest(unittest.TestCase):
 
     def test_finished_phrasings_pass(self):
         # "none left" in several forms and a bug description are no deferral.
-        for reply in ("남은 작업 없음", "남은 일 없습니다.", "후속 작업: 없음", "Tests remaining: 0",
+        for reply in ("남은 작업 없음", "남은 일 없습니다.", "후속 작업: 없음", "Tests remaining: 0", "남은 작업: 없음",
+                      "남은 작업 : 없음", "후속 작업은 없습니다", "후속 작업이 없습니다",
                       "나중에 확인하면 크래시가 납니다"):
             self.assertIsNone(run_hook(reply), reply)
 

@@ -47,6 +47,17 @@ class AgentsMdReadTest(unittest.TestCase):
         link.symlink_to(self.root / "AGENTS.md")
         self.assertEqual(self.run_hook(self.root / "a.cpp", [link]), "")
 
+    def test_symlinked_agents_md_and_repository_count(self):
+        # Allow an edit in repo after a Read of repo/AGENTS.md, a symlink to repo/.rules. Also allow it when the
+        # Read and the edit both go through lane2, a symlink to repo.
+        (self.root / "AGENTS.md").rename(self.root / ".rules")
+        (self.root / "AGENTS.md").symlink_to(".rules")
+        os.remove(self.root / "src/sub/AGENTS.md")
+        self.assertEqual(self.run_hook(self.root / "src/a.cpp", [self.root / "AGENTS.md"]), "")
+        via = Path(self.temp.name, "lane2")
+        via.symlink_to(self.root)
+        self.assertEqual(self.run_hook(via / "a.cpp", [via / "AGENTS.md"]), "")
+
     def test_subagent_edit_checks_the_subagent_transcript(self):
         # Claude Code gives a subagent's hook the parent transcript path plus agent_id. Allow the edit after a
         # Read of AGENTS.md in t/subagents/agent-a1.jsonl. Deny it when only the parent t.jsonl has the Read.
