@@ -8,12 +8,13 @@ from pathlib import Path
 HOOK = Path(__file__).with_name("deferred_work.py")
 
 
-def run_hook(reply, active=False):
+def run_hook(reply, active=False, raw=None):
     with tempfile.TemporaryDirectory() as d:
         path = Path(d, "t.jsonl")
         entries = [{"type": "user", "message": {"content": "go"}},
                    {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}]
-        path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+        path.write_text(raw if raw is not None else "".join(json.dumps(e) + "\n" for e in entries),
+                        encoding="utf-8")
         event = {"transcript_path": str(path), "stop_hook_active": active}
         out = subprocess.run([sys.executable, "-B", str(HOOK)], input=json.dumps(event),
                              capture_output=True, text=True, check=True).stdout
@@ -37,6 +38,26 @@ class DeferredWorkTest(unittest.TestCase):
         for reply in ("다음번에는 준비할까요?", "세이브를 불러오고 나중에 마지막 제작을 누르면 크래시가 났습니다.",
                       "남은 일정은 없습니다", "남은 일수 3", "#11072의 follow-up PR입니다", "확인: 남은 작업 0건"):
             self.assertIsNone(run_hook(reply), reply)
+
+    def test_finished_phrasings_pass(self):
+        # "none left" in several forms and a bug description are no deferral.
+        for reply in ("남은 작업 없음", "남은 일 없습니다.", "후속 작업: 없음", "Tests remaining: 0",
+                      "나중에 확인하면 크래시가 납니다"):
+            self.assertIsNone(run_hook(reply), reply)
+
+    def test_listed_remaining_work_is_blocked(self):
+        # A "remaining work" list sentence and a counted remainder both defer work.
+        for reply in ("남은 작업은 다음과 같습니다: 캡처 8건", "남은 일이 3건 있습니다"):
+            self.assertEqual(run_hook(reply), "block", reply)
+
+    def test_unreadable_transcript_passes_silently(self):
+        # A non-dict line, a truncated line and a missing file print nothing and exit 0.
+        self.assertIsNone(run_hook("", raw='[1]\n{"type": "user"'))
+        self.assertIsNone(run_hook("", raw='{"type": "user", "mess'))
+        event = {"transcript_path": "/nonexistent/t.jsonl"}
+        done = subprocess.run([sys.executable, "-B", str(HOOK)], input=json.dumps(event), capture_output=True,
+                              text=True)
+        self.assertEqual((done.returncode, done.stdout), (0, ""))
 
     def test_second_stop_after_a_block_passes(self):
         self.assertIsNone(run_hook("남은 일: 선생님 승인 대기", active=True))
