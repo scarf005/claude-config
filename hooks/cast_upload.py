@@ -27,8 +27,11 @@ def closing(text, i, opener, closer):
     """Index just past the `closer` that balances the `opener` at text[i - 1]."""
     depth = 1
     while i < len(text) and depth:
-        if opener == "(" and text[i] in "'\"":
+        if opener == "(" and (text[i] in "'\"" or text[i:i + 2] == "$'"):
             i = quote_end(text, i)
+            continue
+        if opener == "(" and text[i] == "#" and text[i - 1] in " \t\n;&|(":
+            i = text.index("\n", i)
             continue
         depth += (text[i] == opener) - (text[i] == closer)
         i += 1 + (text[i] == "\\")
@@ -38,9 +41,17 @@ def closing(text, i, opener, closer):
 
 
 def quote_end(text, i):
-    """Index just past the quote that closes the one at text[i]; a backslash escapes inside double quotes."""
+    """Index just past the quote that closes the one at text[i], or the $'...' that starts there.
+
+    A backslash escapes inside double quotes and $'...'; a $(...) inside double quotes holds its own quotes.
+    """
+    if text[i] == "$":
+        return closing(text, i + 2, "\0", "'")
     j = i + 1
     while text[j] != text[i]:
+        if text[i] == '"' and text[j:j + 2] == "$(":
+            j = closing(text, j + 2, "(", ")")
+            continue
         j += 1 + (text[i] == '"' and text[j] == "\\")
     return j + 1
 
@@ -162,7 +173,7 @@ def violation(command, cwd):
         return None
     try:
         found = list(uploads(command))
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, RecursionError):
         return "Cannot split this command into shell words to check its `asciinema upload`; fix its quoting."
     for args in found:
         if {"-h", "--help"} & set(args):
