@@ -27,11 +27,22 @@ def closing(text, i, opener, closer):
     """Index just past the `closer` that balances the `opener` at text[i - 1]."""
     depth = 1
     while i < len(text) and depth:
+        if opener == "(" and text[i] in "'\"":
+            i = quote_end(text, i)
+            continue
         depth += (text[i] == opener) - (text[i] == closer)
         i += 1 + (text[i] == "\\")
     if depth:
         raise ValueError("unbalanced " + opener)
     return i
+
+
+def quote_end(text, i):
+    """Index just past the quote that closes the one at text[i]; a backslash escapes inside double quotes."""
+    j = i + 1
+    while text[j] != text[i]:
+        j += 1 + (text[i] == '"' and text[j] == "\\")
+    return j + 1
 
 
 def words(command):
@@ -117,7 +128,7 @@ def uploads(command):
         if operator:
             redirect = set(word) & set("<>") and set(word) <= set("<>&") and following and not ws[i + 1][1]
             start, i = start if redirect else True, i + 1 + bool(redirect)
-        elif not start or word in KEYWORDS or ASSIGNMENT.match(word):
+        elif not start or word in KEYWORDS or word == "$sub" or ASSIGNMENT.match(word):
             i += 1
         elif word in WRAPPERS:
             i += 1
@@ -146,7 +157,8 @@ def cast_argument(args):
 
 
 def violation(command, cwd):
-    if not re.search(r"asciinema.*upload", command, re.S):
+    first = command.find("asciinema")
+    if first < 0 or "upload" not in command[first:]:
         return None
     try:
         found = list(uploads(command))
