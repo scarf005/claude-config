@@ -122,8 +122,11 @@ def titles(command):
 
 
 def title_problem(command):
-    """Return a deny reason for a `perf` title without a measured speedup such as `10x`, else None."""
+    """Return a deny reason for a speedup title without the perf type, or a `perf` title without a measured
+    speedup such as `10x`, else None."""
     for title in titles(command):
+        if not re.match(r"perf\b", title) and (PERF_SPEEDUP.search(title) or re.search(r"\bfaster\b", title)):
+            return f"`{title}` claims a speedup, so it is a perf PR: start the title with `perf:`."
         if re.match(r"perf\b", title) and not PERF_SPEEDUP.search(title):
             return (
                 f"`{title}` names the code change. A perf title names what the player does and the measured "
