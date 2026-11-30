@@ -39,6 +39,16 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNone(deny_reason(data("perf: make waiting faster with fire nearby (up to 10x faster)")))
         self.assertIsNone(deny_reason(data("fix: stop fire from spreading")))
 
+    def test_title_with_speedup_needs_perf_type(self):
+        """PR 11089 went out as `fix: skip time again during activities with NPC helpers (34x faster)`, and the
+        maintainer retitled PR 11085 from fix to perf; a title that claims a speedup is a perf PR."""
+        data = lambda title: {"tool_name": "Bash", "agent_type": "pr-writer",
+                              "tool_input": {"command": f"gh pr edit 5 -R o/r --title '{title}'"}}
+        self.assertIn("perf:", deny_reason(data("fix: skip time again with NPC helpers (34x faster)")))
+        self.assertIn("perf:", deny_reason(data("fix(npc): make helpers faster")))
+        self.assertIsNone(deny_reason(data("perf: skip time again with NPC helpers (34x faster)")))
+        self.assertIsNone(deny_reason(data("fix: stop pets waiting 8100 turns")))
+
     def test_perf_body_without_provenance_label_bars_webp_and_with_median_of_5_or_more(self):
         """PR 11049 captioned its bars `(fork CI)` and used a bars-only animation (pr11046-bars.webp); the user
         asked for no label and only game recordings with bars. A median of 5 or more rounds passes, 3 is denied."""
