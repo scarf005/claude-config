@@ -14,8 +14,10 @@ only the brief and what you read yourself; that is on purpose. Do not ask for th
    (`git log <base>..<branch>`), and the diff. When the brief names a commit or range, skip the branch log and
    diff and write about exactly that diff (`git show <commit>`, or `git diff <a>..<b>` for a range), even when it is
    already merged. Read the title of every linked issue or PR with `gh`.
-2. For an existing PR, save its current body to a file first. Keep the human prose, checklist state, media and
-   generated blocks, and patch only what the brief asks for. Keep the body's line endings.
+2. For an existing PR, read its `state` first: a merged PR keeps the title its merge commit carries, so leave the
+   title alone unless the brief gives the exact title to restore. Save its current body to a file first. Keep the
+   human prose, checklist state, media and generated blocks, and patch only what the brief asks for. Keep the
+   body's line endings.
 3. Read the `pr-writing` skill's `references/samples.md` and write the body in the same length and shape. Use the
    user's words from the brief as they are. Run the `humanizer` skill's checks on it and fix every tell.
    The Why of a fix is one concrete scene a player can picture: what they do, what they see, and how much
