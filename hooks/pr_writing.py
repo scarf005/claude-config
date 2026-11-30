@@ -186,6 +186,8 @@ WEBP = re.compile(r"https?://\S*\.webp\b")
 NO_VISIBLE_CHANGE = "no player-visible change"
 PERF = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\d(?:\.\d+)?x\b")
 CAPTURES_UNAVAILABLE = re.compile(r"(?i)\bcaptures unavailable:\s*\w")
+SPEED_CLAIM = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\bslow|\bdips?\b|\bperformance\b")
+MEASURED_GAIN = re.compile(r"\b(\d+(?:\.\d+)?)x \(-\d+%\)")
 EXISTING_PR = re.compile(r"(?i)\bPR\s*#?\d+")
 NOTES_FILE = re.compile(r"(?:^|\s)/\S+\.(?:md|txt)\b")
 DICTATED = re.compile(r"(?i)\badd\s+(?:one\s+|a\s+|an\s+)?(?:short\s+)?(?:line|sentence|note|paragraph)\b")
@@ -217,6 +219,11 @@ def brief_problem(tool_input):
         return f"Run `{WRITER}` on its own model: leave out `model` (or pass `opus`)."
     if lacks_captures(tool_input) and not EXISTING_PR.search(prompt):
         return NO_CAPTURES
+    if (not EXISTING_PR.search(prompt) and SPEED_CLAIM.search(prompt)
+            and not any(float(m.group(1)) > 1 for m in MEASURED_GAIN.finditer(prompt))):
+        return ("A brief that names a slowdown or a speed gain needs the measured speedup in the brief, like "
+                "`1.20x (-17%)`. Without a measured gain, leave the speed out and give only the behavior the change "
+                "fixes.")
     if NO_VISIBLE_CHANGE in prompt.lower() and PERF.search(prompt):
         return (f"A faster game is a player-visible change: replace `{NO_VISIBLE_CHANGE}` with before/after "
                 "captures of each benchmarked scene (gui-capture: one animated .webp per scene, wait bars).")
