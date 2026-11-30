@@ -222,6 +222,16 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNotNone(brief_problem(brief))
         self.assertIsNone(brief_problem(brief | {"prompt": brief["prompt"] + " Tiles build."}))
 
+    def test_new_pr_brief_with_slowdown_report_needs_measured_speedup(self):
+        """PR 11085 went out as a fix for a reported slowdown with a 0.92x bench in the brief; it made skip
+        windows 0.68x as fast. A brief that names a slowdown or speed needs a measured gain like 1.20x (-17%)."""
+        base = "Repo o/r, branch b, base main. captures unavailable: no save. "
+        for prompt in [base + "Player report: performance dips while hauling. Bench 0.92x, within noise.",
+                       base + "Discord report: safecracking is slow. Timing table in commit abc."]:
+            self.assertIn("measured speedup", brief_problem({"subagent_type": "pr-writer", "prompt": prompt}))
+        for prompt in [base + "Cracking 60 min: 59.36x (-98%).", base + "Fixes a crash on load."]:
+            self.assertIsNone(brief_problem({"subagent_type": "pr-writer", "prompt": prompt}), prompt)
+
     def test_existing_pr_brief_without_captures_only_warns(self):
         """Editing PR #5 (base main) without captures is allowed with a warning; a new PR is still denied."""
         edit = {"subagent_type": "pr-writer", "prompt": "Repo a/b, PR #5 (base main). Drop one word."}
