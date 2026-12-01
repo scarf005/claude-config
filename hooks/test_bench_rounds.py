@@ -3,7 +3,33 @@ import subprocess
 import tempfile
 import unittest
 
-from bench_rounds import violation
+from bench_rounds import bench_problem, violation
+
+CI = "jobs:\n  t:\n    container: ghcr.io/org/ci:ubuntu-24.04\n"
+BENCH = ("env: { CATA_TEST_COMPUTE_ACCELERATION: cpu }\njobs:\n  b:\n    container: ghcr.io/org/ci:ubuntu-24.04\n"
+         "    steps:\n      - run: for r in 1 2 3 4 5; do bins/pr/cata_test x; done\n")
+
+
+class BenchProblemTest(unittest.TestCase):
+    def test_rounds_from_seq_and_env_count(self):
+        """The 9430 bench set `ROUNDS: "15"` and looped over `seq 1 "$ROUNDS"`."""
+        loop = BENCH.replace("for r in 1 2 3 4 5", 'for r in $(seq 1 "$ROUNDS")')
+        self.assertIn("15 rounds", bench_problem({"m.yml": CI, "bench.yml": 'env: { ROUNDS: "15" }\n' + loop}))
+        self.assertIn("9 rounds", bench_problem({"bench.yml": BENCH.replace("1 2 3 4 5", "{1..9}")}))
+
+    def test_cata_test_without_compute_acceleration_is_denied(self):
+        """The 9430 bench aborted on the runner: SDL_GPU test initialization failed."""
+        bench = BENCH.replace("env: { CATA_TEST_COMPUTE_ACCELERATION: cpu }\n", "")
+        self.assertIn("CATA_TEST_COMPUTE_ACCELERATION", bench_problem({"m.yml": CI, "bench.yml": bench}))
+
+    def test_bench_outside_the_repo_ci_image_is_denied(self):
+        """The 9430 bench ran in fedora:44 and missed libSDL3; the repo CI image has it."""
+        bench = BENCH.replace("container: ghcr.io/org/ci:ubuntu-24.04", 'container: { image: "fedora:44" }')
+        self.assertIn("ghcr.io/org/ci:ubuntu-24.04", bench_problem({"m.yml": CI, "bench.yml": bench}))
+
+    def test_bench_in_the_ci_image_with_cpu_compute_and_5_rounds_is_allowed(self):
+        self.assertIsNone(bench_problem({"m.yml": CI, "bench.yml": BENCH}))
+        self.assertIsNone(bench_problem({"bench.yml": BENCH.replace("ghcr.io/org/ci", "fedora")}))
 
 
 def repo_with_workflow(tmp, loop):

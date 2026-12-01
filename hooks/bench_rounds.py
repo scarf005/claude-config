@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny pushes of CI benchmark branches that run more than 5 rounds.
+"""PreToolUse hook: deny pushes of CI benchmark branches that break the bench rules.
 
-The user asked for 5 rounds; more only costs CI time. Reads the workflows of the commit a
-`git push ... <src>:[refs/heads/]bench/...` sends and counts the items of `for <var> in 1 2 ...` loops.
+Reads the workflows of the commit a `git push ... <src>:[refs/heads/]bench/...` sends and denies:
+- more than 5 rounds (the user asked for 5): `for r in 1 2 ...`, `seq 1 N`, `{1..N}` or `ROUNDS: N`;
+- a bench that runs cata_test without CATA_TEST_COMPUTE_ACCELERATION (the test binary aborts without a GPU);
+- a bench whose container is not the CI image that the repository's other workflows use.
 """
 import json
 import re
@@ -14,19 +16,36 @@ from private_profile import program, shell_commands
 
 MAX_ROUNDS = 5
 LOOP = re.compile(r"\bfor\s+\w+\s+in\s+((?:\d+\s+)+\d+)\s*;")
+COUNTS = re.compile(r"\bseq\s+(?:1\s+)?[\"']?(\d+)|\{1\.\.(\d+)\}|\bROUNDS[\"']?\s*[:=]\s*[\"']?(\d+)")
+IMAGE = re.compile(r"\bcontainer:\s*(?:\{\s*image:\s*)?[\"']?([\w./-]+:[\w.-]+)")
 
 
-def workflow_rounds(src, cwd):
-    """Largest numeric loop length in the workflows of `src`, or None when `src` does not resolve."""
+def workflows(src, cwd):
+    """{path: text} of the workflows in `src`, or None when `src` does not resolve."""
     tree = subprocess.run(["git", "ls-tree", "-r", "--name-only", src, ".github/workflows"], cwd=cwd,
                           capture_output=True, text=True)
     if tree.returncode != 0:
         return None
-    rounds = 0
-    for path in tree.stdout.split():
-        text = subprocess.run(["git", "show", f"{src}:{path}"], cwd=cwd, capture_output=True, text=True).stdout
-        rounds = max([rounds, *(len(m[1].split()) for m in LOOP.finditer(text))])
-    return rounds
+    show = lambda path: subprocess.run(["git", "show", f"{src}:{path}"], cwd=cwd, capture_output=True, text=True)
+    return {path: show(path).stdout for path in tree.stdout.split()}
+
+
+def bench_problem(files):
+    """Why the bench workflows in `files` break a rule, or None."""
+    rounds = max([0, *(len(m[1].split()) for text in files.values() for m in LOOP.finditer(text)),
+                  *(int(n) for text in files.values() for m in COUNTS.finditer(text) for n in m.groups() if n)])
+    if rounds > MAX_ROUNDS:
+        return f"a benchmark with {rounds} rounds. The user asked for {MAX_ROUNDS}; use `for r in 1 2 3 4 5`."
+    images = {m[1] for path, text in files.items() if "bench" not in path for m in IMAGE.finditer(text)}
+    for path, text in files.items():
+        if "bench" not in path or "cata_test" not in text:
+            continue
+        if "CATA_TEST_COMPUTE_ACCELERATION" not in text:
+            return f"{path} runs cata_test without CATA_TEST_COMPUTE_ACCELERATION (set it to cpu on runners)."
+        if images and not {m[1] for m in IMAGE.finditer(text)} & images:
+            return (f"{path} does not run in the repository CI image ({', '.join(sorted(images))}). Build the "
+                    "binaries in that image (podman) and run the bench in it, after one local round in it.")
+    return None
 
 
 def violation(command, cwd):
@@ -47,12 +66,12 @@ def violation(command, cwd):
                 continue
             if "$" in src or "`" in src:
                 return f"`{word}` hides the pushed commit. Push a bench branch from a literal SHA or ref."
-            rounds = workflow_rounds(src, cwd)
-            if rounds is None:
+            files = workflows(src, cwd)
+            if files is None:
                 return f"`{src}` does not resolve in {cwd}. Push a bench branch from a literal SHA or ref."
-            if rounds > MAX_ROUNDS:
-                return (f"`{word}` pushes a benchmark with {rounds} rounds. The user asked for {MAX_ROUNDS}; "
-                        f"change the workflow loop to {MAX_ROUNDS} rounds.")
+            problem = bench_problem(files)
+            if problem:
+                return f"`{word}` pushes {problem}"
     return None
 
 
