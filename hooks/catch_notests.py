@@ -12,7 +12,7 @@ import sys
 from private_profile import script_texts
 
 RUN = re.compile(r"\S*/cata_test[-\w]*(?=\s|$)")
-SKIP = re.compile(r"--target|--list|\b(?:cp|ls|mv|stat|file|du|install)\s|systemctl|gio trash|tmp-rm")
+SKIP = re.compile(r"--target|--list|\b(?:cp|ls|mv|stat|file|du|install|objdump|nm|readelf|ldd)\s|systemctl|gio trash|tmp-rm")
 NOTESTS = re.compile(r"(?:-w|--warn)\s+NoTests")
 
 
