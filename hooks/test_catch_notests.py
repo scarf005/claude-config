@@ -20,6 +20,8 @@ class CatchNoTestsTest(unittest.TestCase):
         """`sed -n 1,70p test_local_bench.py` printed a file that names cata_test-tiles; nothing ran."""
         self.assertIsNone(violation("sed -n 1,70p hooks/test_local_bench.py"))
         self.assertIsNone(violation("echo build/tests/cata_test-tiles >> test-files"))
+        self.assertIsNone(violation('for t in b/tests/cata_test b/tests/cata_test-tiles; do $t -w NoTests "[x]"; done'))
+        self.assertIsNotNone(violation('for t in b/tests/cata_test; do $t "[x]"; done'))
         self.assertIsNotNone(violation("cd out && ./tests/cata_test-tiles '[map]'"))
 
     def test_listing_is_allowed(self):
