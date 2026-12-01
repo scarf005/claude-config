@@ -65,6 +65,24 @@ class PrWritingTest(unittest.TestCase):
                 reason = deny_reason(data)
                 self.assertIsNone(reason) if expected is None else self.assertIn(expected, reason)
 
+    def test_perf_body_needs_before_and_after_in_one_webp(self):
+        """PRs 11086 and 11089 showed each perf scene as a pair of files, x-before.webp and x-after.webp, so the
+        reader cannot compare the two sides. A pair is denied with a perf title or a gain like 10.27x (-90%). A fix
+        PR like 11093 keeps the pair: its timing table tops out at 1.04x (-3%)."""
+        pair = "![](https://x/safe-before.webp)\n![](https://x/safe-after.webp)\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tmp.Ab3dE5gH7j")
+            for title, body, denied in (("perf: make safes faster (10x faster)", pair, True),
+                                        (None, pair + "| cracking | 0.4414 | 0.0430 | 10.27x (-90%) |", True),
+                                        ("fix: let dusk change the light", pair + "| 1.04x (-3%) |", False),
+                                        ("perf: make safes faster (10x faster)", "![](https://x/safe.webp)", False)):
+                with open(path, "w") as f:
+                    f.write("fixes #1\n" + body)
+                command = "gh pr edit 5 -R o/r --body-file " + path + (f" --title '{title}'" if title else "")
+                reason = deny_reason({"tool_name": "Bash", "agent_type": "pr-writer",
+                                      "tool_input": {"command": command}})
+                self.assertIn("side by side", reason) if denied else self.assertIsNone(reason)
+
     def test_ticked_issue_box_needs_an_issue_link(self):
         """A ticked "I linked any relevant issues" box is wrong without `#N` or an issue URL in the body."""
         box = "- [x] I linked any relevant issues using [syntax](https://x/#notes) like `closes #1234` in Summary.\n"

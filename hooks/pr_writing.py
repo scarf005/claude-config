@@ -174,6 +174,13 @@ def body_problem(command):
                 f"{path} links a bars-only animation. Show each scene as a game recording with a bar under each "
                 "side, and put the numbers in the table."
             )
+        perf = (any(re.match(r"perf\b", t) for t in titles(command))
+                or any(float(m[1]) >= 1.5 for m in MEASURED_GAIN.finditer(body)))
+        if perf and re.search(r"(?i)-before\.webp\b", body) and re.search(r"(?i)-after\.webp\b", body):
+            return (
+                f"{path} shows a perf scene as separate before and after files. Make one .webp per scene with "
+                "before and after side by side and a bar under each side (`gui-capture`)."
+            )
         if (rounds := re.search(r"(?i)\bmedian of (\d+)", body)) and int(rounds[1]) < 5:
             return f"{path} reports a median of {rounds[1]}. Benchmark at least 5 rounds; rerun with 5."
         if (words := prose_words(body)) > PROSE_LIMIT:
