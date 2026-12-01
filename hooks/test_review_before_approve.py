@@ -1,0 +1,32 @@
+import json
+import unittest
+
+from review_before_approve import reviewed, target
+
+
+def call(name, **args):
+    return json.dumps({"message": {"content": [{"type": "tool_use", "name": name, "input": args}]}})
+
+
+class ReviewBeforeApproveTest(unittest.TestCase):
+    def test_approve_and_merge_name_the_pr(self):
+        self.assertEqual(target('gh pr review 11062 -R o/r --approve -b ""'), ("11062", "o/r"))
+        self.assertEqual(target("gh pr merge -R o/r --squash 11105"), ("11105", "o/r"))
+        self.assertIsNone(target("gh pr review 11062 -R o/r --comment -b hi"))
+        self.assertIsNone(target("gh pr view 11062 -R o/r"))
+
+    def test_ci_watch_and_own_fix_review_are_not_a_review(self):
+        # The 11062 session watched checks and had only its own conflict fix reviewed, then approved.
+        lines = [call("Bash", command="gh pr checks 11062 -R o/r --watch"),
+                 call("Bash", command="gh pr diff 11062 -R o/r --name-only"),
+                 call("Agent", prompt="Review my conflict fix in generate_types.lua")]
+        self.assertFalse(reviewed("11062", lines))
+
+    def test_full_diff_or_review_brief_counts(self):
+        self.assertTrue(reviewed("11105", [call("Bash", command="gh pr diff 11105 -R o/r")]))
+        self.assertTrue(reviewed("11105", [call("Agent", prompt="Read-only review of PR #11105 in o/r")]))
+        self.assertFalse(reviewed("11105", [call("Bash", command="gh pr diff 111050 -R o/r")]))
+
+
+if __name__ == "__main__":
+    unittest.main()

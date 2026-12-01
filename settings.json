@@ -256,6 +256,11 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/review_before_approve.py\"",
+            "timeout": 25
+          },
+          {
+            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/stack_size.py\"",
             "timeout": 5
           }
