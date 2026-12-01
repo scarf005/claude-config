@@ -4,7 +4,9 @@
 Reads the workflows of the commit a `git push ... <src>:[refs/heads/]bench/...` sends and denies:
 - more than 5 rounds (the user asked for 5): `for r in 1 2 ...`, `seq 1 N`, `{1..N}` or `ROUNDS: N`;
 - a bench that runs cata_test without CATA_TEST_COMPUTE_ACCELERATION (the test binary aborts without a GPU);
-- a bench whose container is not the CI image that the repository's other workflows use.
+- a bench whose container is not the CI image that the repository's other workflows use;
+- bash syntax (`[[`, `${v//a/b}`) in a container job without `shell: bash`: steps run in dash there, so `[[`
+  checks fail quietly and substitutions abort the step.
 """
 import json
 import re
@@ -17,6 +19,8 @@ from private_profile import program, shell_commands
 MAX_ROUNDS = 5
 LOOP = re.compile(r"\bfor\s+\w+\s+in\s+((?:\d+\s+)+\d+)\s*;")
 COUNTS = re.compile(r"\bseq\s+(?:1\s+)?[\"']?(\d+)|\{1\.\.(\d+)\}|\bROUNDS[\"']?\s*[:=]\s*[\"']?(\d+)")
+BASHISM = re.compile(r"\[\[|\$\{\w+//")
+BASH = re.compile(r"\bshell:\s*bash\b")
 IMAGE = re.compile(r"\bcontainer:\s*(?:\{\s*image:\s*)?[\"']?([\w./-]+:[\w.-]+)")
 
 
@@ -42,6 +46,9 @@ def bench_problem(files):
             continue
         if "CATA_TEST_COMPUTE_ACCELERATION" not in text:
             return f"{path} runs cata_test without CATA_TEST_COMPUTE_ACCELERATION (set it to cpu on runners)."
+        if IMAGE.search(text) and BASHISM.search(text) and not BASH.search(text):
+            return (f"{path} uses bash syntax in a container job, where steps run in sh (dash). "
+                    "Add `defaults: { run: { shell: bash } }` to the job.")
         if images and not {m[1] for m in IMAGE.finditer(text)} & images:
             return (f"{path} does not run in the repository CI image ({', '.join(sorted(images))}). Build the "
                     "binaries in that image (podman) and run the bench in it, after one local round in it.")

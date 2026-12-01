@@ -27,6 +27,12 @@ class BenchProblemTest(unittest.TestCase):
         bench = BENCH.replace("container: ghcr.io/org/ci:ubuntu-24.04", 'container: { image: "fedora:44" }')
         self.assertIn("ghcr.io/org/ci:ubuntu-24.04", bench_problem({"m.yml": CI, "bench.yml": bench}))
 
+    def test_bash_syntax_in_a_container_job_needs_bash_shell(self):
+        """The 9430 bench step failed with "Bad substitution" on `${sets//,/ }` in dash."""
+        bench = BENCH.replace("x; done", 'x; [[ -s a ]]; done')
+        self.assertIn("shell: bash", bench_problem({"m.yml": CI, "bench.yml": bench}))
+        self.assertIsNone(bench_problem({"m.yml": CI, "bench.yml": bench + "    defaults: { run: { shell: bash } }\n"}))
+
     def test_bench_in_the_ci_image_with_cpu_compute_and_5_rounds_is_allowed(self):
         self.assertIsNone(bench_problem({"m.yml": CI, "bench.yml": BENCH}))
         self.assertIsNone(bench_problem({"bench.yml": BENCH.replace("ghcr.io/org/ci", "fedora")}))
