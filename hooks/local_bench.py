@@ -10,19 +10,27 @@ non-reading command in it names.
 import json
 import re
 import sys
+from pathlib import Path
 
 from private_profile import READERS, program, script_texts, shell_commands
 
 BENCH = re.compile(
     r"\bhyperfine\b|\bperf\s+(?:stat|record)\b|\bprofile_(?:wait|walk)\b|\bPROFILE_WAIT\w*=|"
-    r"--benchmark-samples|\[\.?benchmark\]|^\s*(?:export\s+|env\s+)?CCACHE_DISABLE=1\b|"
-    r"(?:/usr/bin/time|^\s*time)\b.*\b(?:ninja|cmake\s+--build|make)\b"
+    r"--benchmark-samples|\[\.?benchmark\]|^\s*(?:export\s+|env\s+)?CCACHE_DISABLE=1\b"
 )
+# A timed build measures compile cost only when it compiles from scratch: a cleaned tree or a new build dir.
+TIMED_BUILD = re.compile(r"(?:/usr/bin/time|^\s*time)\b.*\b(?:ninja|cmake\s+--build|make)\b")
+CLEAN = re.compile(r"--clean-first|\s-t\s+clean\b|--fresh\b")
+NEW_DIR = re.compile(r"\bcmake\b.*\s-B\s*(\S+)")
 GPU_PATH = re.compile(
     r"\bCATA_TEST_COMPUTE_ACCELERATION=['\"]?gpu\b|\bcataclysm-bn-tiles\b|"
     r"\bperf\s+(?:stat|record)\b.*\s(?:-p|-t|--pid|--tid)(?:\s|=)"
 )
 GPU_EXPORT = re.compile(r"^\s*export\s.*\bCATA_TEST_COMPUTE_ACCELERATION=['\"]?gpu\b", re.M)
+
+
+def cold_build(text):
+    return CLEAN.search(text) or any(not Path(m[1]).expanduser().exists() for m in NEW_DIR.finditer(text))
 
 
 def violation(command):
@@ -33,7 +41,8 @@ def violation(command):
             for text in [command, *scripts]
             if not GPU_EXPORT.search(text)
             for part in shell_commands(text)
-            if BENCH.search(part) and program(part) not in READERS and not GPU_PATH.search(part)
+            if (BENCH.search(part) or (TIMED_BUILD.search(part) and cold_build(text)))
+            and program(part) not in READERS and not GPU_PATH.search(part)
         ),
         None,
     )

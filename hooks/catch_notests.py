@@ -9,7 +9,7 @@ import json
 import re
 import sys
 
-from private_profile import script_texts
+from private_profile import READERS, program, script_texts, shell_commands
 
 RUN = re.compile(r"\S*/cata_test[-\w]*(?=\s|$)")
 SKIP = re.compile(r"--target|--list|\b(?:cp|ls|mv|stat|file|du|install|objdump|nm|readelf|ldd)\s|systemctl|gio trash|tmp-rm")
@@ -17,10 +17,11 @@ NOTESTS = re.compile(r"(?:-w|--warn)\s+NoTests")
 
 
 def violation(command):
-    for text in [command, *script_texts(command)]:
-        for line in text.splitlines():
-            if RUN.search(line) and not SKIP.search(line) and not NOTESTS.search(line):
-                return line
+    runs = [part for part in shell_commands(command) if program(part) not in READERS]
+    for text in [*runs, *(script for part in runs for script in script_texts(part))]:
+        for part in shell_commands(text):
+            if program(part) not in READERS and RUN.search(part) and not SKIP.search(part) and not NOTESTS.search(part):
+                return part
     return None
 
 
