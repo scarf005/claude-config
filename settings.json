@@ -476,7 +476,7 @@
   },
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "high",
+      "effortLevel": "medium",
       "autoCompactWindow": 400000
     },
     "claude-sonnet-5-5": {
@@ -496,6 +496,11 @@
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark",
   "autoMode": {
+    "allow": [
+      "$defaults",
+      "Git push of any branch (new, existing, or deleted, including `--force-with-lease`) to a repository owned by the user's GitHub account `scarf005` (github.com/scarf005/*, typically the `origin` remote). The user requires these pushes to be allowed without asking.",
+      "Starting, rerunning, watching, or cancelling GitHub Actions runs (`gh workflow run`, `gh run rerun|watch|cancel`) in repositories owned by `scarf005`."
+    ],
     "environment": [
       "### Org-wide",
       "**Organization**: None configured",
@@ -521,11 +526,6 @@
       "**Primary use of Claude Code**: software development (game development: Cataclysm-BN and its clients, Godot projects such as Hypha)",
       "**Trusted repos**: local checkouts under /home/scarf/repo and their remotes under github.com/scarf005/*",
       "**Org-specific CLIs**: None configured — projects use gh, godot, xvfb-run, ffmpeg routinely per usage evidence"
-    ],
-    "allow": [
-      "$defaults",
-      "Git push of any branch (new, existing, or deleted, including `--force-with-lease`) to a repository owned by the user's GitHub account `scarf005` (github.com/scarf005/*, typically the `origin` remote). The user requires these pushes to be allowed without asking.",
-      "Starting, rerunning, watching, or cancelling GitHub Actions runs (`gh workflow run`, `gh run rerun|watch|cancel`) in repositories owned by `scarf005`."
     ]
   }
 }
