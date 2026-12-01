@@ -10,10 +10,16 @@ class LocalBenchTest(unittest.TestCase):
         self.assertIsNotNone(violation("PROFILE_WAIT_MINUTES=600 ./head-bin -w NoTests profile_wait"))
 
     def test_timed_or_cold_build_is_denied(self):
-        self.assertIsNotNone(violation('/usr/bin/time -o t -f "%U" ninja -C out -j 8 cataclysm-bn'))
-        self.assertIsNotNone(violation("time cmake --build out/build/ci-curses"))
+        self.assertIsNotNone(violation('ninja -C out -t clean && /usr/bin/time -o t -f "%U" ninja -C out cataclysm-bn'))
+        self.assertIsNotNone(violation("time cmake --build out/build/ci-curses --clean-first"))
+        self.assertIsNotNone(violation("cmake -B /nonexistent/fresh -S . && time cmake --build /nonexistent/fresh"))
         self.assertIsNotNone(violation("export CCACHE_DISABLE=1\nninja -C out"))
         self.assertIsNone(violation("cat >> notes.md <<'EOF'\n- hook denies CCACHE_DISABLE=1 runs\nEOF"))
+
+    def test_timed_incremental_build_is_allowed(self):
+        """Timing a build in a built tree measures the wait for an up-to-date build (1.4 s), not compile cost."""
+        self.assertIsNone(violation("time (cmake --build out/build/linux-full --target cataclysm-bn cata_test)"))
+        self.assertIsNone(violation("cd out && time ninja cataclysm-bn"))
 
     def test_hyperfine_and_perf_are_denied(self):
         self.assertIsNotNone(violation("hyperfine 'cmake --build build'"))
@@ -58,7 +64,6 @@ class LocalBenchTest(unittest.TestCase):
 
     def test_denies_run_after_a_search(self):
         self.assertIsNotNone(violation("rg -l x tests && ./head-bin -w NoTests profile_walk"))
-        self.assertIsNotNone(violation("cd out && time ninja cataclysm-bn"))
         self.assertIsNotNone(violation("bash -c './head-bin profile_walk'"))
 
     def test_allows_harness_names_in_heredoc_data(self):
