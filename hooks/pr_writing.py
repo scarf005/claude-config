@@ -77,7 +77,7 @@ def writes_pr(command):
     return any(PR_WRITE.search(s) for s in segments(command))
 
 
-STACK = re.compile(r"\bgh\s+stack\s+(submit|link)\b(.*)")
+STACK = re.compile(r"^\s*gh\s+stack\s+(submit|link)\b(.*)")
 PR_ARG = re.compile(r"^(?:\d+|https://github\.com/[^/]+/[^/]+/pull/\d+)$")
 
 

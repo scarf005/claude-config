@@ -39,7 +39,8 @@ class PrWritingTest(unittest.TestCase):
                         "gh stack submit --auto", "cd /w && gh stack link 11125 refactor/b"):
             self.assertIn("pr-writer", deny_reason(data(command)))
         for command in ("gh stack link --base main --remote upstream 11125 11126",
-                        "gh stack link https://github.com/o/r/pull/5 6", "gh stack view"):
+                        "gh stack link https://github.com/o/r/pull/5 6", "gh stack view",
+                        "python3 - <<'EOF'\nnote = 'hook denies gh stack link <branch>'\nEOF"):
             self.assertIsNone(deny_reason(data(command)))
 
     def test_perf_title_without_speedup_is_denied(self):
