@@ -46,6 +46,10 @@ class CommitGateTest(unittest.TestCase):
                                        use("Bash", command="git log -p main..")]))
         self.assertFalse(needs_review([EDIT, use("Bash", command="git diff --shortstat upstream/main...HEAD"),
                                        use("Bash", command="git -C /r show HEAD")]))
+        # A root commit has no base branch: diff the index against the empty tree.
+        empty = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        self.assertFalse(needs_review([EDIT, use("Bash", command=f"git diff --cached --shortstat {empty}"),
+                                       use("Bash", command=f"git diff --cached {empty}")]))
 
     def test_shortstat_needs_the_whole_branch(self):
         for cmd in ["git diff --shortstat", "git diff --cached --shortstat", "git diff --shortstat HEAD",

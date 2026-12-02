@@ -18,7 +18,9 @@ GIT = (r"^\s*(?:\(\s*|(?:env|command|exec)\s+|\w+=\S*\s+|(?:ba|z|fi)?sh\s+-c\s+[
        r"(?:(?:-[Cc]\s+(?:'[^']*'|\"[^\"]*\"|[^\s'\"])+|--[\w-]+(?:=\S+)?)\s+)*")
 COMMIT = re.compile(GIT + r"commit(?![-\w])")
 # The whole branch against its base (`main...`); HEAD-relative and staged-only diffs hide the earlier commits.
-SHORTSTAT = re.compile(GIT + r"diff\b(?=.*--shortstat\b)(?=.*\s(?!HEAD\b|@)[^\s-]\S*\.\.\.)")
+# A root commit has no base, so the empty tree stands in for it.
+SHORTSTAT = re.compile(GIT + r"diff\b(?=.*--shortstat\b)"
+                       r"(?=.*\s(?:(?!HEAD\b|@)[^\s-]\S*\.\.\.|4b825dc642cb6eb9a060e54bf8d69288fbee4904\b))")
 SUMMARY_ONLY = r"--(?:shortstat|stat|numstat|name-only|name-status|quiet|exit-code|check|no-patch|summary|raw|compact-summary)\b|\s-s\b|\S:\S"
 PATCH = re.compile(GIT + r"(?:(?:diff|show)\b(?!.*(?:" + SUMMARY_ONLY + r"))|log\b.*\s(?:-p|--patch)\b)")
 # A commit segment is never an edit: its message may hold `<a> b` or `x > y`.
