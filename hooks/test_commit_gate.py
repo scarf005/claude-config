@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from commit_gate import COMMIT, has, main, needs_humanizer, needs_review
+from commit_gate import COMMIT, has, main, needs_humanizer, needs_review, repadded_rows
 
 
 def use(name, **args):
@@ -102,6 +102,16 @@ class CommitGateTest(unittest.TestCase):
             with open(f"{temp}/t/subagents/agent-a1.jsonl", "w") as f:
                 f.write("\n".join([EDIT, use("Skill", skill="humanizer"), STAT]))
             self.assertEqual(decision(), "")
+
+    def test_counts_table_rows_that_change_only_in_padding(self):
+        # Renaming `osx-x64` to `osx-universal-dist` widens the first column: the header, separator and `linux`
+        # rows count, the renamed row does not. A row with new text and the same width (`osx-x64` -> `osx-dist`) counts nothing.
+        widened = "\n".join([
+            "-| Name      | Info |", "-| --------- | ---- |", "-| `linux`   | a    |", "-| `osx-x64` | b    |",
+            "+| Name                 | Info |", "+| -------------------- | ---- |",
+            "+| `linux`              | a    |", "+| `osx-universal-dist` | b    |"])
+        self.assertEqual(3, repadded_rows(widened))
+        self.assertEqual(0, repadded_rows("-| `osx-x64` | b    |\n+| `osx-dist` | b   |\n--- a/x.md\n+++ b/x.md"))
 
 
 if __name__ == "__main__":

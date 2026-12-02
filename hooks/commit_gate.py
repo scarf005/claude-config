@@ -6,10 +6,12 @@ A `git diff --shortstat` and a patch-showing `git diff`/`git show`, both after t
 Deny it also when this session edited files and never loaded the humanizer skill: every commit message is prose,
 and a commit in another repository (`cd x && git commit`) shows no diff in the session cwd.
 Only shell segments that start with the command count, so quoted prose never matches.
+Deny a commit whose Markdown tables re-pad 3 or more rows: a longer new cell made the whole table churn.
 """
 import json
 import os
 import re
+import subprocess
 import sys
 
 GIT = (r"^\s*(?:\(\s*|(?:env|command|exec)\s+|\w+=\S*\s+|(?:ba|z|fi)?sh\s+-c\s+['\"])*git\s+"
@@ -76,9 +78,12 @@ def needs_review(lines):
     measured = read = True
     for name, args in tool_uses(lines):
         command = args.get("command") if name == "Bash" else None
+        # A commit message may span lines, and a line such as `- a > b` then looks like a redirect.
+        if has(COMMIT, command):
+            continue
         if name in EDITS or has(SHELL_EDIT, command):
             measured = read = False
-        elif not has(COMMIT, command):
+        else:
             measured = measured or has(SHORTSTAT, command)
             read = read or has(PATCH, command)
     return not (measured and read)
@@ -95,6 +100,27 @@ def needs_humanizer(lines):
         name in EDITS or has(SHELL_EDIT, args.get("command") if name == "Bash" else None) for name, args in uses)
 
 
+def repadded_rows(diff):
+    """Count removed Markdown table rows that come back with only their padding changed."""
+    rows = {"-": set(), "+": set()}
+    for line in diff.splitlines():
+        if line[:1] in rows and line[1:].lstrip().startswith("|"):
+            rows[line[0]].add(line[1:])
+    squash = lambda row: re.sub(r"\s+|-{3,}", "", row)
+    added = {squash(row) for row in rows["+"]}
+    return sum(squash(row) in added for row in rows["-"] - rows["+"])
+
+
+def commit_diff(command, cwd):
+    """Return the patch the commit records: staged changes (all tracked edits with -a), on top of HEAD~1 with --amend."""
+    base = "HEAD~1" if re.search(r"--amend\b", command) else "HEAD"
+    staged = [] if re.search(r"\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)\b", command) else ["--cached"]
+    try:
+        return subprocess.run(["git", "diff", *staged, base], cwd=cwd, capture_output=True, text=True).stdout
+    except OSError:  # The session cwd is gone, or the commit runs in another repository.
+        return ""
+
+
 def deny(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}))
@@ -108,9 +134,15 @@ def main():
         lines = transcript_lines(data)
         dirty = needs_review(lines)
         unhumanized = needs_humanizer(lines)
+        command = data["tool_input"]["command"]
+        repadded = 0 if "# md-table-widened" in command else repadded_rows(commit_diff(command, data.get("cwd")))
     except (ValueError, KeyError, TypeError, OSError):
         return
-    if dirty:
+    if repadded >= 3:
+        deny(f"{repadded} Markdown table rows change only in padding because a new cell widened a column. Shorten "
+             "the new cell (name, description) so the table keeps its width. If the wider cell is needed, append "
+             "`# md-table-widened` to the commit command.")
+    elif dirty:
         deny("Files changed after the last diff review. Run `git diff --shortstat <base>...` and read the "
              "whole patch (`git diff <base>...`) in calls before the commit call, review it for correctness, "
              "make one LoC shrink pass, then commit.")
