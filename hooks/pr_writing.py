@@ -79,6 +79,7 @@ def writes_pr(command):
 
 STACK = re.compile(r"^\s*gh\s+stack\s+(submit|link)\b(.*)")
 PR_ARG = re.compile(r"^(?:\d+|https://github\.com/[^/]+/[^/]+/pull/\d+)$")
+REDIRECT = re.compile(r"\d*[<>]+&?")
 
 
 def opens_stack_prs(command):
@@ -90,11 +91,12 @@ def opens_stack_prs(command):
         if match[1] == "submit":
             return True
         try:
-            tokens = shlex.split(match[2])
+            tokens = shlex.split(match[2], comments=True)
         except ValueError:
             return True
-        args = [t for i, t in enumerate(tokens)
-                if not t.startswith("-") and not (i and tokens[i - 1] in ("--base", "--remote"))]
+        # Skip redirections such as `2>&1` and `> log`.
+        args = [t for i, t in enumerate(tokens) if not t.startswith("-") and not REDIRECT.match(t)
+                and not (i and (tokens[i - 1] in ("--base", "--remote") or REDIRECT.fullmatch(tokens[i - 1])))]
         if any(not PR_ARG.match(arg) for arg in args):
             return True
     return False

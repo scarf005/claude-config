@@ -40,6 +40,7 @@ class PrWritingTest(unittest.TestCase):
             self.assertIn("pr-writer", deny_reason(data(command)))
         for command in ("gh stack link --base main --remote upstream 11125 11126",
                         "gh stack link https://github.com/o/r/pull/5 6", "gh stack view",
+                        "gh stack link 11125 11126 2>&1", "gh stack link 1 2 > /tmp/x", "gh stack link 1 2 # note",
                         "python3 - <<'EOF'\nnote = 'hook denies gh stack link <branch>'\nEOF"):
             self.assertIsNone(deny_reason(data(command)))
 
