@@ -31,6 +31,17 @@ class PrWritingTest(unittest.TestCase):
                 reason = deny_reason(data)
                 self.assertIsNone(reason) if expected is None else self.assertIn(expected, reason)
 
+    def test_stack_commands_that_open_prs_are_denied(self):
+        """`gh stack link` with branch names opened PRs 11125-11127 titled `refactor/units speed` with the bare
+        template body, and the Semantic PR check failed; linking existing PR numbers opens nothing."""
+        data = lambda command: {"tool_name": "Bash", "tool_input": {"command": command}}
+        for command in ("gh stack link --base main --remote upstream refactor/a refactor/b",
+                        "gh stack submit --auto", "cd /w && gh stack link 11125 refactor/b"):
+            self.assertIn("pr-writer", deny_reason(data(command)))
+        for command in ("gh stack link --base main --remote upstream 11125 11126",
+                        "gh stack link https://github.com/o/r/pull/5 6", "gh stack view"):
+            self.assertIsNone(deny_reason(data(command)))
+
     def test_perf_title_without_speedup_is_denied(self):
         """PR 11049 got `perf: skip time while a fire burns`; the user wanted the player action and the speedup."""
         data = lambda title: {"tool_name": "Bash", "agent_type": "pr-writer",

@@ -77,6 +77,29 @@ def writes_pr(command):
     return any(PR_WRITE.search(s) for s in segments(command))
 
 
+STACK = re.compile(r"\bgh\s+stack\s+(submit|link)\b(.*)")
+PR_ARG = re.compile(r"^(?:\d+|https://github\.com/[^/]+/[^/]+/pull/\d+)$")
+
+
+def opens_stack_prs(command):
+    """True for `gh stack submit`, or `gh stack link` with a branch argument (each opens a PR with an auto title)."""
+    for segment in segments(command):
+        match = STACK.search(segment)
+        if not match:
+            continue
+        if match[1] == "submit":
+            return True
+        try:
+            tokens = shlex.split(match[2])
+        except ValueError:
+            return True
+        args = [t for i, t in enumerate(tokens)
+                if not t.startswith("-") and not (i and tokens[i - 1] in ("--base", "--remote"))]
+        if any(not PR_ARG.match(arg) for arg in args):
+            return True
+    return False
+
+
 def skill_loaded(data):
     try:
         return LOADED.search("".join(transcript_lines(data))) is not None
@@ -262,6 +285,12 @@ def deny_reason(data):
     if data.get("tool_name") != "Bash":
         return None
     command = tool_input.get("command", "")
+    if opens_stack_prs(command):
+        return (
+            "`gh stack submit` and `gh stack link <branch>` open PRs titled with the branch name and the bare "
+            f"template body. Open each PR through the `{WRITER}` agent first, then run "
+            "`gh stack link --base <base> <PR numbers>`."
+        )
     if writes_pr(command):
         if data.get("agent_type") == WRITER:
             return title_problem(command) or body_problem(command)
