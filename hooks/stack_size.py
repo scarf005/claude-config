@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: deny `gh stack link|init` with more than 3 PRs or branches.
+"""PreToolUse hook: ask before `gh stack link|init` with more than 3 PRs or branches.
 
 A PR holds what a reviewer judges on its own. Work steps, lanes, issues and commits are not PR borders.
-A larger stack needs the user's approval of the split first; then mark the command with STACK_SPLIT_OK=1.
+For a larger stack, ask the user to approve the split in the permission prompt.
 """
 import json
 import re
@@ -12,7 +12,6 @@ import sys
 STACK = re.compile(r"\bgh\s+stack\s+(?:link|init)\b(.*)")
 VALUED = {"--base", "-b", "--remote", "--repo", "-R"}
 REDIRECT = re.compile(r"\d*[<>]+(&?\S*)$")
-APPROVED = re.compile(r"\bSTACK_SPLIT_OK=1\b")
 LIMIT = 3
 
 
@@ -35,8 +34,6 @@ def members(args):
 
 
 def violation(command):
-    if APPROVED.search(command):
-        return None
     for part in re.split(r"&&|\|\||;|\||\n", command):
         m = STACK.search(part)
         if m and len(found := members(m.group(1))) > LIMIT:
@@ -44,21 +41,24 @@ def violation(command):
     return None
 
 
+def decision(command):
+    found = violation(command)
+    if found is None:
+        return None
+    return {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason": f"This stack has {len(found)} PRs, more than {LIMIT}. Approve only if you agreed "
+                                    "to this split. Put changes that a reviewer judges together in one PR.",
+    }
+
+
 def main():
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
         return
-    found = violation(data.get("tool_input", {}).get("command", ""))
-    if found is None:
-        return
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": f"This stack has {len(found)} PRs; the limit without approval is {LIMIT}. "
-                                    "Merge PRs that a reviewer would judge together (same defect, same kind of "
-                                    "change), or show the user the split with additions per PR, then add "
-                                    "STACK_SPLIT_OK=1 to the command.",
-    }}))
+    if out := decision(data.get("tool_input", {}).get("command", "")):
+        print(json.dumps({"hookSpecificOutput": out}))
 
 
 if __name__ == "__main__":
