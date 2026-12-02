@@ -9,20 +9,33 @@ import re
 import subprocess
 import sys
 
-ACTION = re.compile(r"\bgh\s+pr\s+(?:review\b(?=.*\s(?:--approve|-a)\b)|merge\b)(.*)")
-VALUED = re.compile(r"(?<!\S)(?:-R|--repo|--match-head-commit|-t|--subject|-b|--body|-F|--body-file|-A|--author-email)"
-                    r"[\s=]\S+")
-NUMBER = re.compile(r"(?:^|\s|/pull/)#?(\d+)(?=\s|$)")
-REPO = re.compile(r"(?:-R|--repo)[\s=](\S+)")
+from shell_words import gh_args
+
+VALUED = {"-R", "--repo", "--match-head-commit", "-t", "--subject", "-b", "--body", "-F", "--body-file", "-A",
+          "--author-email"}
+URL = re.compile(r"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)")
 
 
 def target(command):
-    for part in re.split(r"&&|\|\||;|\|", command):
-        if m := ACTION.search(part):
-            pr = NUMBER.search(VALUED.sub(" ", m.group(1)))
-            repo = REPO.search(m.group(1))
-            if pr:
-                return pr.group(1), repo and repo.group(1)
+    """Return (PR, repo) of the first approve or merge, with None for parts the command does not name."""
+    for argv in gh_args(command):
+        if argv[:2] not in (["pr", "merge"], ["pr", "review"]):
+            continue
+        if argv[1] == "review" and not any(t == "-a" or t.startswith("--approve") for t in argv):
+            continue
+        pr = repo = None
+        args = iter(argv[2:])
+        for token in args:
+            if token in ("-R", "--repo"):
+                repo = next(args, None)
+            elif token.startswith("--repo="):
+                repo = token.removeprefix("--repo=")
+            elif token in VALUED:
+                next(args, None)
+            elif not token.startswith("-") and pr is None:
+                m = URL.search(token)
+                pr, repo = (m.group(2), m.group(1)) if m else (token.lstrip("#"), repo)
+        return pr, repo
     return None
 
 
@@ -45,14 +58,19 @@ def reviewed(pr, lines):
     return False
 
 
-def own(pr, repo):
-    flag = ["-R", repo] if repo else []
-    run = lambda *a: subprocess.run(["gh", *a], capture_output=True, text=True, timeout=10).stdout.strip()
+def gh(cwd, *args):
+    """Return the last stdout line: `gh pr view` without a PR prints branch-match debug lines first."""
     try:
-        me = run("api", "user", "-q", ".login")
-        return bool(me) and me == run("pr", "view", pr, *flag, "--json", "author", "-q", ".author.login")
+        out = subprocess.run(["gh", *args], cwd=cwd, capture_output=True, text=True, timeout=10).stdout
+        return (out.strip().splitlines() or [""])[-1]
     except (subprocess.TimeoutExpired, OSError):
-        return False
+        return ""
+
+
+def pr_field(pr, repo, cwd, query):
+    """Read a field of PR `pr` (a number or branch; None means the PR of the checked-out branch)."""
+    return gh(cwd, "pr", "view", *([pr] if pr else []), *(["-R", repo] if repo else []), "--json", "number,author",
+              "-q", query)
 
 
 def main():
@@ -63,14 +81,19 @@ def main():
     if hit is None:
         return
     pr, repo = hit
+    cwd = data.get("cwd")
+    if not (pr and pr.isdigit()):
+        pr = number if (number := pr_field(pr, repo, cwd, ".number")).isdigit() else ""
     try:
         with open(data.get("transcript_path") or "") as f:
-            if reviewed(pr, f):
+            if pr and reviewed(pr, f):
                 return
     except OSError:
         pass
-    if own(pr, repo):
+    me = gh(cwd, "api", "user", "-q", ".login")
+    if me and pr.isdigit() and me == pr_field(pr, repo, cwd, ".author.login"):
         return
+    pr = pr or "N"
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",

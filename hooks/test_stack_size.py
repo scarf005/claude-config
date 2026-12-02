@@ -41,6 +41,34 @@ class StackSizeTest(unittest.TestCase):
         self.assertIsNone(violation('echo "a\ngh stack link 1 2 3 4"'))
         self.assertIsNotNone(violation("cd x && gh stack link 1 2 3 4"))
 
+    def test_links_after_newlines_comments_and_wrappers_are_counted(self):
+        # Checks links that follow `&&` plus a newline, a `#` inside a word, or a shell keyword or wrapper.
+        for command in ["cd x &&\ngh stack link 1 2 3 4", "echo x;\ngh stack link 1 2 3 4",
+                        "echo a#b; gh stack link 1 2 3 4", "(gh stack link 1 2 3 4)",
+                        "if true; then gh stack link 1 2 3 4; fi", "for x in a; do gh stack link 1 2 3 4; done",
+                        "time gh stack link 1 2 3 4", "env A=1 gh stack link 1 2 3 4"]:
+            self.assertEqual(violation(command), ["1", "2", "3", "4"], command)
+
+    def test_empty_argument_and_bash_redirections(self):
+        # Checks that an empty argument does not crash the hook, and that `&>` and `|&` are not members.
+        self.assertIsNone(violation("gh stack link '' 1"))
+        self.assertIsNone(violation("gh stack link 1 2 &>log"))
+        self.assertIsNone(violation("gh stack link 1 2 |& tee log"))
+
+    def test_wrapped_links_and_shell_heredocs_are_counted(self):
+        # Checks links behind wrappers with options, a full gh path, heredocs that bash, /bin/sh or ssh run,
+        # and a link on the line after a comment with an apostrophe.
+        for command in ["sudo gh stack link 1 2 3 4", "timeout 60 gh stack link 1 2 3 4",
+                        "env -u GH_TOKEN gh stack link 1 2 3 4", "/usr/bin/gh stack link 1 2 3 4",
+                        "bash <<EOF\ngh stack link 1 2 3 4\nEOF", "/bin/sh <<EOF\ngh stack link 1 2 3 4\nEOF",
+                        "ssh h <<EOF\ngh stack link 1 2 3 4\nEOF", "echo # a'b\ngh stack link 1 2 3 4"]:
+            self.assertEqual(violation(command), ["1", "2", "3", "4"], command)
+
+    def test_comment_and_notes_heredoc_are_not_members(self):
+        # Checks that `# x` after 3 PRs adds no member, and that a heredoc written to a notes file runs nothing.
+        self.assertIsNone(violation("gh stack link 1 2 3 # x"))
+        self.assertIsNone(violation("cat > notes.md <<'EOF'\nnext: gh stack link 1 2 3 4\nEOF"))
+
     def test_other_commands_are_allowed(self):
         self.assertIsNone(violation("gh stack view && gh pr list --json number a b c d"))
 

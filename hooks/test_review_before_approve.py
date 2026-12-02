@@ -15,6 +15,23 @@ class ReviewBeforeApproveTest(unittest.TestCase):
         self.assertIsNone(target("gh pr review 11062 -R o/r --comment -b hi"))
         self.assertIsNone(target("gh pr view 11062 -R o/r"))
 
+    def test_quoted_and_heredoc_text_is_not_a_merge(self):
+        # Checks a read-only script whose heredoc names a merge, and an echo of a merge: neither merges.
+        self.assertIsNone(target("python3 - <<'EOF'\nx = 'gh pr merge https://github.com/o/r/pull/12'\nEOF"))
+        self.assertIsNone(target('echo "gh pr merge 12"'))
+
+    def test_url_gives_the_repo_and_no_target_gives_no_number(self):
+        # Checks that a PR URL gives its repo, and that a merge without a PR leaves the number to the branch lookup.
+        self.assertEqual(target("gh pr merge https://github.com/o/r/pull/12 --squash"), ("12", "o/r"))
+        self.assertEqual(target("gh pr merge --squash --delete-branch"), (None, None))
+        self.assertEqual(target("gh pr review --approve"), (None, None))
+
+    def test_wrapped_merge_and_approve_with_value_name_the_pr(self):
+        # Checks a merge behind sudo, a full gh path, and `--approve=true`.
+        self.assertEqual(target("sudo gh pr merge 14"), ("14", None))
+        self.assertEqual(target("/usr/bin/gh pr merge 57"), ("57", None))
+        self.assertEqual(target("gh pr review --approve=true 28"), ("28", None))
+
     def test_ci_watch_and_own_fix_review_are_not_a_review(self):
         # The 11062 session watched checks and had only its own conflict fix reviewed, then approved.
         lines = [call("Bash", command="gh pr checks 11062 -R o/r --watch"),

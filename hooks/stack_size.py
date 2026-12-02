@@ -7,45 +7,21 @@ Before `gh stack unstack N`, save the PR numbers of stack N. Do not ask when a l
 """
 import json
 import os
-import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
 
+from shell_words import gh_args
+
 VALUED = {"--base", "-b", "--remote", "--repo", "-R"}
-SEPARATORS = {";", "&&", "||", "|", "&", "\n"}
-ASSIGNMENT = re.compile(r"^\w+=")
-FD = re.compile(r"(?<![\w-])\d+(?=[<>])")
 LIMIT = 3
 KNOWN = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "claude/unstacked_prs.json"
 
 
-def segments(command):
-    command = FD.sub("", command)
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    try:
-        tokens = list(lexer)
-    except ValueError:
-        tokens = command.split()
-    segment = []
-    for token in tokens:
-        if token in SEPARATORS:
-            yield segment
-            segment = []
-        else:
-            segment.append(token)
-    yield segment
-
-
-def stack_args(segment, subcommands):
-    while segment and ASSIGNMENT.match(segment[0]):
-        segment = segment[1:]
-    if segment[:2] == ["gh", "stack"] and len(segment) > 2 and segment[2] in subcommands:
-        return segment[3:]
-    return None
+def stack_args(command, subcommands):
+    for argv in gh_args(command):
+        if argv[:1] == ["stack"] and len(argv) > 1 and argv[1] in subcommands:
+            yield argv[2:]
 
 
 def members(args):
@@ -53,7 +29,7 @@ def members(args):
     for token in args:
         if skip:
             skip = False
-        elif token in VALUED or token[0] in "<>":
+        elif token in VALUED:
             skip = True
         elif not token.startswith("-"):
             found.append(token)
@@ -61,9 +37,8 @@ def members(args):
 
 
 def violation(command):
-    for segment in segments(command):
-        args = stack_args(segment, {"link", "init"})
-        if args is not None and len(found := members(args)) > LIMIT:
+    for args in stack_args(command, {"link", "init"}):
+        if len(found := members(args)) > LIMIT:
             return found
     return None
 
@@ -76,8 +51,7 @@ def load_known():
 
 
 def save_unstacked(command, cwd):
-    for segment in segments(command):
-        args = stack_args(segment, {"unstack", "delete"})
+    for args in stack_args(command, {"unstack", "delete"}):
         if not args or not args[0].isdigit():
             continue
         try:
