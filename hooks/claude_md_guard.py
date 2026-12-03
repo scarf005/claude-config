@@ -13,9 +13,10 @@ from commit_gate import GIT, HEREDOC, QUOTED, SEPARATOR
 
 NAME = re.compile(r"(?i)\bCLAUDE[\w.-]*\.md\b")
 SH_C = re.compile(r"\b(?:ba|z|fi)?sh\s+-c\s+(['\"])(.*?)\1", re.S)
-REDIRECT_TARGET = re.compile(r"(?<![<>&\d-])\d*>>?\|?\s*([^\s;&|<>]+)")
-EDITOR = re.compile(r"^\s*(?:(?:env|command|exec|sudo)\s+|\w+=\S*\s+)*(?:sed\s+(?:-\w+\s+)*-\w*i|perl\s+-\w*i|"
-                    r"patch|tee|cp|mv|install|truncate|rm|unlink|ln|trash|tmp-rm|gio\s+trash)\b|"
+REDIRECT_TARGET = re.compile(r"(?<![<>&\d-])\d*>>?\|?\s*([^\s;&|<>()`]+)")
+EDITOR = re.compile(r"^\s*(?:(?:env|command|exec|sudo|nohup|then|do|timeout\s+\S+)\s+|[({!]\s*|\w+=\S*\s+)*"
+                    r"(?:sed\s+(?:-\w+\s+)*-\w*i|perl\s+-\w*i|patch|tee|cp|mv|install|truncate|rm|unlink|ln|trash|"
+                    r"tmp-rm|gio\s+trash)\b|"
                     + GIT + r"(?:checkout|restore|rm|mv|apply|am|merge|cherry-pick|rebase|revert|stash\s+(?:pop|apply))\b")
 
 

@@ -27,7 +27,8 @@ class ClaudeMdGuardTest(unittest.TestCase):
                     "cat CLAUDE.md > /tmp/copy.md"]:
             self.assertFalse(violation("Bash", {"command": cmd}), cmd)
         for cmd in ["rm \"CLAUDE.md\"", "cat x > ./CLAUDE.md", "bash -c 'rm /r/CLAUDE.local.md'",
-                    "ls; tee -a CLAUDE.md < x"]:
+                    "ls; tee -a CLAUDE.md < x", "true && (echo x > CLAUDE.md)", "true && (rm CLAUDE.md)",
+                    "if true; then rm CLAUDE.md; fi", "timeout 5 rm CLAUDE.md"]:
             self.assertTrue(violation("Bash", {"command": cmd}), cmd)
 
 

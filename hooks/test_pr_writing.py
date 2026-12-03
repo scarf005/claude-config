@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from pr_writing import brief_problem, brief_warning, ticked_issue_box_without_issue, deny_reason, skill_loaded, writes_body, writes_pr
+from pr_writing import body_files, brief_problem, brief_warning, ticked_issue_box_without_issue, deny_reason, skill_loaded, titles, writes_body, writes_pr
 
 
 class PrWritingTest(unittest.TestCase):
@@ -198,6 +198,18 @@ class PrWritingTest(unittest.TestCase):
         self.assertTrue(writes_pr("GH_TOKEN=x /usr/bin/gh pr create --fill"))
         self.assertTrue(writes_pr("bash -c 'gh pr create --fill'"))
         self.assertTrue(writes_body("cd /w && env gh issue create -t x"))
+        for command in ("url=$(gh pr create --fill)", "if true; then gh pr create --fill; fi",
+                        "timeout 60 gh pr create --fill", "bash -lc 'gh pr create --fill'",
+                        "cd /w && gh pr create --title x # don't", "eval 'gh pr create --fill'",
+                        "(gh pr create --fill)", 't="$(git log -1 --format=%s)" gh pr create --title "$t"'):
+            self.assertTrue(writes_pr(command), command)
+        for command in ("url=$(gh pr create --title x --body-file /s/tmp.AbC123xy)",
+                        "x=$(timeout 60 gh pr create --title 'fix: foo (bar)' --body-file /s/tmp.AbC123xy)"):
+            self.assertEqual(body_files(command), ["/s/tmp.AbC123xy"], command)
+        self.assertEqual(titles("url=$(gh pr create --body-file /s/b --title 'fix: foo (bar)')"), ["fix: foo (bar)"])
+        for command in ("python3 - <<'EOF'\ns = 'url=$(gh pr create --fill)'\nEOF", 'echo "$() b"',
+                        "git commit -m 'docs: `gh pr create` needs a title'"):
+            self.assertFalse(writes_pr(command), command)
 
     def test_pr_write_forms_that_reach_github(self):
         """Repo flag before the subcommand, continued lines, attached short values and GraphQL still count as writes."""

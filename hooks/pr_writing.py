@@ -12,7 +12,7 @@ import re
 import shlex
 import sys
 
-from commit_gate import transcript_lines
+from commit_gate import HEREDOC, transcript_lines
 
 REPO = r"(?:(?:-R|--repo)(?:\s+|=)?\S+\s+)?"
 API_WRITE = (
@@ -46,8 +46,11 @@ BODY_HOW = (
 
 
 def token_segments(command):
-    """Split a command into its simple commands at unquoted `;`, `&`, `|` and newlines; each is a list of words."""
-    lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|\n")
+    """Split a command into its simple commands at unquoted `;`, `&`, `|`, `(`, `)`, backticks and newlines; each
+    is a list of words. `url=$(gh pr create --fill)` gives `["url=$"]` and `["gh", "pr", "create", "--fill"]`.
+    Skip heredoc bodies, so a python heredoc that quotes a `gh` command returns no `gh` words."""
+    command = HEREDOC.sub(lambda m: f"<<{m[1]}{m[2]}", command)
+    lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|\n()`")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -57,7 +60,7 @@ def token_segments(command):
         return gh_commands(command.replace("\n", " ").split())
     parts = [[]]
     for token in tokens:
-        if set(token) <= set(";&|\n"):
+        if set(token) <= set(";&|\n()`"):
             parts.append([])
         else:
             parts[-1].append(token.replace("\n", " "))
@@ -65,15 +68,18 @@ def token_segments(command):
 
 
 def gh_commands(words):
-    """Return `words` as `["gh", ...]` when `gh` is the command, after assignments, `env` and the like or a path;
-    the script of `bash -c '...'` is split again. Any other command gives `[[]]`, so quoted text never matches."""
-    i = 0
-    while i < len(words) and (re.match(r"\w+=", words[i]) or words[i] in ("env", "command", "exec", "time", "sudo")):
-        i += 1
-    name = os.path.basename(words[i]) if i < len(words) else ""
-    if name in ("sh", "bash", "zsh", "fish") and words[i + 1:i + 2] == ["-c"] and i + 2 < len(words):
-        return token_segments(words[i + 2])
-    return [["gh", *words[i + 1:]]] if name == "gh" else [[]]
+    """Find the first word that names `gh`, also after a path, `then` or `timeout 60`, and return `["gh", ...]`
+    from that word. Split the script of `bash -c '...'` and `eval '...'` again. Return `[[]]` when no word names
+    `gh`. Keep a quoted string as one word, so `jq '["Bash(gh pr create:*)"]'` returns `[[]]`."""
+    for i, word in enumerate(words):
+        name = os.path.basename(re.sub(r"^(?:\w+=)?[($!{`]*", "", word))
+        if name == "eval":
+            return token_segments(" ".join(words[i + 1:]))
+        if name in ("sh", "bash", "zsh", "fish") and i + 2 < len(words) and re.fullmatch(r"-\w*c\w*", words[i + 1]):
+            return token_segments(words[i + 2])
+        if name == "gh":
+            return [["gh", *words[i + 1:]]]
+    return [[]]
 
 
 def segments(command):
