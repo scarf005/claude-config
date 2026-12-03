@@ -41,6 +41,14 @@ class MdTableTest(unittest.TestCase):
         rows = "| run    | mac build |\n| ------ | --------- |\n| before | 3885 s    |\n| warm   | 47 s      |\n"
         self.assertIn("speedup", violation("git commit -F m.txt", read=lambda _: rows))
 
+    def test_no_speedup_prefix_allows_capture_table_but_not_misaligned_one(self):
+        """`MD_TABLE_NO_SPEEDUP=1` lets a before/after table without speedup through; padding is still checked."""
+        command = "MD_TABLE_NO_SPEEDUP=1 gh pr create --body-file b.md"
+        self.assertIsNone(violation(command, read=lambda _: NO_SPEEDUP))
+        self.assertIn("line up", violation(command, read=lambda _: UNALIGNED))
+        later = "git commit -F perf.txt && MD_TABLE_NO_SPEEDUP=1 gh pr create --body-file b.md"
+        self.assertIn("speedup", violation(later, read=lambda _: NO_SPEEDUP))
+
     def test_wide_characters_count_as_two_columns(self):
         table = "| 렌더러 | 값 |\n| ------ | -- |\n| sw     | 1  |\n"
         self.assertIsNone(violation("git commit -F m.txt", read=lambda _: table))

@@ -3,6 +3,7 @@
 
 `git log` shows commit bodies raw, so table columns must be padded (`deno fmt --ext md -` does it).
 A table with Before and After columns, or a row labeled before, must also show the speedup (`3.08x (-68%)`).
+A command with `MD_TABLE_NO_SPEEDUP=1` skips the speedup rule, for tables without timings such as capture images.
 Checks the command text (`-m`, heredocs) and files passed with `-F`/`--file`/`--body-file`.
 """
 import json
@@ -32,7 +33,7 @@ def pipe_columns(line):
     return cols
 
 
-def table_problem(text):
+def table_problem(text, speedup=True):
     """Why the first hard-to-read table block in `text` is hard to read, or None."""
     block = []
     for line in text.splitlines() + [""]:
@@ -47,8 +48,10 @@ def table_problem(text):
             header = {c.strip().lower() for c in block[0].strip().strip("|").split("|")}
             labels = [row.strip().strip("|").split("|")[0].lower() for row in block[2:]]
             compares = {"before", "after"} <= header or any("before" in label for label in labels)
-            if compares and not any(SPEEDUP.search(c) for c in header):
-                return f"Before/After table has no speedup column; add one such as `3.08x (-68%)`. Header: {block[0].strip()[:200]}"
+            if speedup and compares and not any(SPEEDUP.search(c) for c in header):
+                return (f"Before/After table has no speedup column; add one such as `3.08x (-68%)`. Only when the "
+                        f"table holds no timings (capture images), prefix the command with `MD_TABLE_NO_SPEEDUP=1`. "
+                        f"Header: {block[0].strip()[:200]}")
         block = []
     return None
 
@@ -77,8 +80,9 @@ def violation(command, read=lambda p: open(p, encoding="utf-8").read()):
             texts.append(read(path))
         except OSError:
             return f"Cannot read message file {path!r}; pass a literal absolute path so its tables can be checked."
+    speedup = not re.match(r"\s*MD_TABLE_NO_SPEEDUP=1\s", command)
     for text in texts:
-        problem = table_problem(text)
+        problem = table_problem(text, speedup)
         if problem is not None:
             return problem
     return None
