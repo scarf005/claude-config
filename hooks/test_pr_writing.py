@@ -273,6 +273,15 @@ class PrWritingTest(unittest.TestCase):
         for prompt in [base + "Cracking 60 min: 59.36x (-98%).", base + "Fixes a crash on load."]:
             self.assertIsNone(brief_problem({"subagent_type": "pr-writer", "prompt": prompt}), prompt)
 
+    def test_brief_with_raw_before_timing_needs_measured_speedup(self):
+        """PR 11129 brief gave "Before: ... 3885 s" and "warm 47 s" without a ratio; its title showed raw seconds.
+        A CI-only speedup brief with a ratio and `no player-visible change` is allowed."""
+        base = "Repo o/r, branch b, base main. no player-visible change, CI only. "
+        self.assertIn("measured speedup", brief_problem({"subagent_type": "pr-writer",
+                                                         "prompt": base + "Before: mac build 3885 s. After: 47 s."}))
+        self.assertIsNone(brief_problem({"subagent_type": "pr-writer",
+                                         "prompt": base + "Before: 3885 s, after 47 s, 82.66x (-99%)."}))
+
     def test_existing_pr_brief_without_captures_only_warns(self):
         """Editing PR #5 (base main) without captures is allowed with a warning; a new PR is still denied."""
         edit = {"subagent_type": "pr-writer", "prompt": "Repo a/b, PR #5 (base main). Drop one word."}

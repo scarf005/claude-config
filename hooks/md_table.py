@@ -2,7 +2,7 @@
 """PreToolUse hook: deny commit, PR and issue text with Markdown tables that are hard to read.
 
 `git log` shows commit bodies raw, so table columns must be padded (`deno fmt --ext md -` does it).
-A table with Before and After columns must also show the speedup (`3.08x (-68%)`).
+A table with Before and After columns, or a row labeled before, must also show the speedup (`3.08x (-68%)`).
 Checks the command text (`-m`, heredocs) and files passed with `-F`/`--file`/`--body-file`.
 """
 import json
@@ -45,7 +45,9 @@ def table_problem(text):
                 if pipe_columns(row) != first:
                     return f"Table columns do not line up; pad them with `deno fmt --ext md -`. Row: {row.strip()[:200]}"
             header = {c.strip().lower() for c in block[0].strip().strip("|").split("|")}
-            if {"before", "after"} <= header and not any(SPEEDUP.search(c) for c in header):
+            labels = [row.strip().strip("|").split("|")[0].lower() for row in block[2:]]
+            compares = {"before", "after"} <= header or any("before" in label for label in labels)
+            if compares and not any(SPEEDUP.search(c) for c in header):
                 return f"Before/After table has no speedup column; add one such as `3.08x (-68%)`. Header: {block[0].strip()[:200]}"
         block = []
     return None

@@ -221,7 +221,9 @@ WEBP = re.compile(r"https?://\S*\.webp\b")
 NO_VISIBLE_CHANGE = "no player-visible change"
 PERF = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\d(?:\.\d+)?x\b")
 CAPTURES_UNAVAILABLE = re.compile(r"(?i)\bcaptures unavailable:\s*\w")
-SPEED_CLAIM = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\bslow|\bdips?\b|\bperformance\b")
+SPEED_CLAIM = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\bslow|\bdips?\b|\bperformance\b"
+                         r"|\bbefore\b[^\n]*?\b\d+(?:\.\d+)?\s?(?:ms|s|min)\b")
+CI_ONLY = re.compile(r"(?i)\b(?:ci|build)[- ]only\b")
 MEASURED_GAIN = re.compile(r"\b(\d+(?:\.\d+)?)x \(-\d+%\)")
 EXISTING_PR = re.compile(r"(?i)\bPR\s*#?\d+")
 NOTES_FILE = re.compile(r"(?:^|\s)/\S+\.(?:md|txt)\b")
@@ -259,7 +261,7 @@ def brief_problem(tool_input):
         return ("A brief that names a slowdown or a speed gain needs the measured speedup in the brief, like "
                 "`1.20x (-17%)`. Without a measured gain, leave the speed out and give only the behavior the change "
                 "fixes.")
-    if NO_VISIBLE_CHANGE in prompt.lower() and PERF.search(prompt):
+    if NO_VISIBLE_CHANGE in prompt.lower() and PERF.search(prompt) and not CI_ONLY.search(prompt):
         return (f"A faster game is a player-visible change: replace `{NO_VISIBLE_CHANGE}` with before/after "
                 "captures of each benchmarked scene (gui-capture: one animated .webp per scene, wait bars).")
     if NOTES_FILE.search(prompt):

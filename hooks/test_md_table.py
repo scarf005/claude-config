@@ -36,6 +36,11 @@ class MdTableTest(unittest.TestCase):
     def test_before_after_table_without_speedup_is_denied(self):
         self.assertIn("speedup", violation("git commit -F m.txt", read=lambda _: NO_SPEEDUP))
 
+    def test_table_with_before_row_without_speedup_is_denied(self):
+        """PR 11129 listed `[before](run)` 3885 s and `[warm](run)` 47 s as rows with no speedup column."""
+        rows = "| run    | mac build |\n| ------ | --------- |\n| before | 3885 s    |\n| warm   | 47 s      |\n"
+        self.assertIn("speedup", violation("git commit -F m.txt", read=lambda _: rows))
+
     def test_wide_characters_count_as_two_columns(self):
         table = "| 렌더러 | 값 |\n| ------ | -- |\n| sw     | 1  |\n"
         self.assertIsNone(violation("git commit -F m.txt", read=lambda _: table))
