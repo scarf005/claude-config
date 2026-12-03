@@ -269,6 +269,11 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNotNone(brief_problem({"subagent_type": "pr-writer", "prompt": "x" * 601}))
         self.assertIsNone(brief_problem({"subagent_type": "implementer", "prompt": "x" * 601}))
 
+    def test_capture_lines_do_not_count_toward_brief_cap(self):
+        """A batch brief of 40 capture lines (about 4400 characters) passes the 600-character cap."""
+        line = "- #1240 before: https://raw.githubusercontent.com/o/r/assets/a/1240-before.webp https://asciinema.org/a/x (gas)\n"
+        self.assertIsNone(brief_problem({"subagent_type": "pr-writer", "prompt": "Repo a/b, base main.\n" + line * 40}))
+
     def test_brief_cannot_dictate_added_prose(self):
         """A brief like "Under the table add one line: measured with X" is denied; briefs give facts, not sentences."""
         for prompt in ["PR #5. Under the table add one line: measured with x.", "PR #5. Add a sentence saying y.",

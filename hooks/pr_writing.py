@@ -4,7 +4,8 @@
 - Bash: a PR title or body write (`gh pr create`, `gh pr edit` with a title or body flag, `gh api` writes to
   pulls) runs only inside the `pr-writer` subagent, which starts without the session's context. Other PR or issue
   title/body writes need the `pr-writing` skill loaded (read from the session transcript).
-- Agent: a `pr-writer` brief is capped at 600 characters, so the parent passes facts, not its session story.
+- Agent: a `pr-writer` brief is capped at 600 characters, not counting capture URL lines, so the parent passes
+  facts, not its session story.
 """
 import json
 import os
@@ -245,6 +246,8 @@ ASCIINEMA = re.compile(r"https?://\S*asciinema\.org/a/")
 WEBP = re.compile(r"https?://\S*\.webp\b")
 NO_VISIBLE_CHANGE = "no player-visible change"
 PERF = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\d(?:\.\d+)?x\b")
+# A batch PR carries one capture line per fixed issue; those lines do not count toward the cap.
+CAPTURE_LINE = re.compile(r"(?m)^.*(?:https?://\S*asciinema\.org/a/|https?://\S*\.webp\b).*$")
 CAPTURES_UNAVAILABLE = re.compile(r"(?i)\bcaptures unavailable:\s*\w")
 SPEED_CLAIM = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\bslow|\bdips?\b|\bperformance\b"
                          r"|\bbefore\b[^\n]*?\b\d+(?:\.\d+)?\s?(?:ms|s|min)\b")
@@ -299,11 +302,12 @@ def brief_problem(tool_input):
             "A `pr-writer` brief gives facts, never sentences to add. Name the fact; the writer decides whether a "
             "reviewer with minutes to spare needs it."
         )
-    if len(prompt) <= BRIEF_LIMIT:
+    if len(CAPTURE_LINE.sub("", prompt)) <= BRIEF_LIMIT:
         return None
     return (
-        f"A `{WRITER}` brief must stay within {BRIEF_LIMIT} characters: repo, PR number or branch and base, "
-        "linked issues, capture URLs with what each shows, and the local test result. Leave out the session story."
+        f"A `{WRITER}` brief must stay within {BRIEF_LIMIT} characters, not counting lines with capture URLs: repo, "
+        "PR number or branch and base, linked issues, capture URLs with what each shows, and the local test result. "
+        "Leave out the session story."
     )
 
 
