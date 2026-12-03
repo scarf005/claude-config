@@ -49,6 +49,10 @@ class ForcePushTest(unittest.TestCase):
                 subprocess.run(["git", "-C", d, "remote", "add", name, url], check=True)
             self.assertIsNone(violation("git push -f origin main", d))
             self.assertIsNotNone(violation("git push -f upstream main", d))
+            # `origin` that pushes to o/r: deny.
+            subprocess.run(["git", "-C", d, "config", "remote.origin.pushurl", "https://github.com/o/r.git"], check=True)
+            self.assertIsNotNone(violation("git push -f origin main", d))
+            subprocess.run(["git", "-C", d, "config", "--unset", "remote.origin.pushurl"], check=True)
             subprocess.run(["git", "-C", d, "config", "claude.forcePushDefaultBranch", "false"], check=True)
             self.assertIsNotNone(violation("git push -f origin main", d))
 

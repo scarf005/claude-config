@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook: deny a force-push to a default branch (main, master), or to a branch whose open PR is approved.
 
-A repository allows default-branch force-push with `git config claude.forcePushDefaultBranch true`, or only to
-one remote repository with `git config claude.forcePushDefaultBranch OWNER/REPO`.
+Default-branch force-push is allowed to a remote that the logged-in `gh` user owns. Other remotes need
+`git config claude.forcePushDefaultBranch true`, or OWNER/REPO for one remote repository. `false` denies all remotes.
 A force-push that dismisses an approval needs the user's approval, then `CLAUDE_REVIEWED_PUSH_OK=1` in the command.
 Change requests, comments and approvals on a conflicting PR do not block.
 The repository is the `git -C` path, else a leading `cd PATH`, else the session's working directory.
@@ -21,11 +21,25 @@ CD = re.compile(r"^\s*cd\s+(\S+)\s*$")
 def allowed(repo, remote):
     out = subprocess.run(["git", "-C", repo, "config", "--get", "claude.forcePushDefaultBranch"],
                          capture_output=True, text=True).stdout.strip()
-    return out.lower() in ("true", "yes", "on", "1") or (bool(out) and remote is not None and out == remote_slug(repo, remote))
+    if out.lower() in ("true", "yes", "on", "1"):
+        return True
+    slug = remote_slug(repo, remote) if remote else None
+    if not slug:
+        return False
+    return out == slug if out else slug.split("/")[0] == github_login()
+
+
+def github_login():
+    """Return the `gh` user on github.com, to find the user's own repositories. Return "" without a login.
+
+    Reads the local `gh` config, so it works offline. Example: "octocat".
+    """
+    return subprocess.run(["gh", "config", "get", "-h", "github.com", "user"],
+                          capture_output=True, text=True).stdout.strip()
 
 
 def remote_slug(repo, remote):
-    url = subprocess.run(["git", "-C", repo, "remote", "get-url", remote], capture_output=True, text=True).stdout
+    url = subprocess.run(["git", "-C", repo, "remote", "get-url", "--push", remote], capture_output=True, text=True).stdout
     m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", url)
     return m.group(1) if m else None
 
@@ -113,7 +127,7 @@ def main():
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": f"Force-push to a default branch is denied here ({part[:200]}). "
-                                    "A repository allows it with `git config claude.forcePushDefaultBranch true` (or OWNER/REPO for one remote).",
+                                    "Another owner's repository allows it with `git config claude.forcePushDefaultBranch true` (or OWNER/REPO).",
     }}))
 
 
