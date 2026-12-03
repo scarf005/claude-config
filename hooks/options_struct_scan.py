@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""List functions a unified diff adds or changes that take 3 or more parameters.
+"""List new functions in a unified diff that take 3 or more parameters.
 
 Usage: options_struct_scan.py <diff>...  (or a diff on stdin)
 Prints `diff:file:line: name(N params)` for each C++/TS/JS/Rust signature; exit 1 when any is found.
 A reviewer runs it on every PR diff: each hit needs an options struct (or object).
+Skip a function whose signature is also on a removed line: that function already exists.
 """
 import re
 import sys
@@ -34,20 +35,23 @@ def params(text):
 
 def scan(name, lines):
     path, line_no, hits = None, 0, []
-    added = []
+    added, removed = [], set()
     for raw in lines:
         if raw.startswith("+++ "):
             path = raw[6:].strip() if raw.startswith("+++ b/") else None
         elif raw.startswith("@@"):
             line_no = int(re.search(r"\+(\d+)", raw).group(1)) - 1
-        elif path and not raw.startswith("-"):
+        elif path and raw.startswith("-"):
+            if SOURCE.search(path) and (old := SIGNATURE.match(raw[1:])):
+                removed.add((path, old.group(1)))
+        elif path:
             line_no += 1
             if raw.startswith("+") and SOURCE.search(path):
                 added.append((path, line_no, raw[1:]))
     for i, (path, no, text) in enumerate(added):
         call_like = NOT_SIGNATURE.match(text) or "=" in text.split("(")[0]
         match = (None if call_like else SIGNATURE.match(text)) or LAMBDA.search(text)
-        if not match:
+        if not match or (match.re is SIGNATURE and (path, match.group(1)) in removed):
             continue
         joined = text[match.end():] + " " + " ".join(t for p, _, t in added[i + 1:i + 8] if p == path)
         count = params(joined)

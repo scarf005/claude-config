@@ -20,6 +20,12 @@ class OptionsStructScanTest(unittest.TestCase):
                                         "    && std::ranges::equal(a, b, {}, x,", "return f(a, b, c);",
                                         "const auto x = f(a, b, c);")), [])
 
+    def test_skips_changed_signatures_of_existing_functions(self):
+        # reports paint() only: draw(a, b, c) is also on a removed line, so draw() already exists
+        changed = ["+++ b/a.cpp", "@@ -1,2 +1,2 @@", "-auto draw(", "-    int a, int b, int c) -> void;",
+                   "+auto draw(int a, int b, int c) -> void;", "+auto paint(int a, int b, int c) -> void;"]
+        self.assertEqual(scan("d", changed), ["d:a.cpp:2: paint(3 params)"])
+
 
 if __name__ == "__main__":
     unittest.main()
