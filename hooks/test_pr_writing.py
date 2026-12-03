@@ -174,6 +174,16 @@ class PrWritingTest(unittest.TestCase):
         self.assertFalse(writes_pr("gh issue edit 5 --body-file b.md"))
         self.assertFalse(writes_pr("gh api repos/o/r/pulls/5/files"))
 
+    def test_gh_text_inside_another_command_is_not_a_write(self):
+        """Allows a jq filter that adds `Bash(gh pr create:*)` to a deny list. Still finds `gh` as the command after
+        an assignment, `env`, an absolute path, `cd x &&`, or inside `bash -c`."""
+        jq = "jq '.permissions.deny += [\"Bash(gh pr create:*)\", \"Bash(gh pr edit:*)\"]' s.json > o.json"
+        self.assertFalse(writes_pr(jq))
+        self.assertFalse(writes_body(jq))
+        self.assertTrue(writes_pr("GH_TOKEN=x /usr/bin/gh pr create --fill"))
+        self.assertTrue(writes_pr("bash -c 'gh pr create --fill'"))
+        self.assertTrue(writes_body("cd /w && env gh issue create -t x"))
+
     def test_pr_write_forms_that_reach_github(self):
         """Repo flag before the subcommand, continued lines, attached short values and GraphQL still count as writes."""
         self.assertTrue(writes_pr("gh pr -R o/r edit 5 --body x"))

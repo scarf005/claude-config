@@ -18,6 +18,18 @@ class ClaudeMdGuardTest(unittest.TestCase):
         for cmd in ["cat CLAUDE.md", "rg force CLAUDE.local.md", "echo x > notes.md"]:
             self.assertFalse(violation("Bash", {"command": cmd}), cmd)
 
+    def test_allows_name_outside_the_edited_target(self):
+        """Allows `wc -c CLAUDE.md` beside a `>` in a quoted sed expression, a heredoc body that names CLAUDE.md,
+        and a quoted python string. Denies `rm`, `tee` and a redirect that target CLAUDE.md, also inside `bash -c`."""
+        for cmd in ["wc -c CLAUDE.md; env | sed -E 's/(KEY)=.*/\\1=<redacted>/'",
+                    "cat > /tmp/p.prompt <<'EOF'\nsay if rules came from a CLAUDE.md block\nEOF",
+                    "python3 -c \"print('wc -c CLAUDE.md; a > b')\"",
+                    "cat CLAUDE.md > /tmp/copy.md"]:
+            self.assertFalse(violation("Bash", {"command": cmd}), cmd)
+        for cmd in ["rm \"CLAUDE.md\"", "cat x > ./CLAUDE.md", "bash -c 'rm /r/CLAUDE.local.md'",
+                    "ls; tee -a CLAUDE.md < x"]:
+            self.assertTrue(violation("Bash", {"command": cmd}), cmd)
+
 
 if __name__ == "__main__":
     unittest.main()
