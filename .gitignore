@@ -41,3 +41,5 @@
 !hooks/test_banned_words.py
 !commands/
 !commands/voice.md
+!hooks/options_struct_scan.py
+!hooks/test_options_struct_scan.py
