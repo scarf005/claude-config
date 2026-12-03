@@ -20,11 +20,13 @@ only the brief and what you read yourself; that is on purpose. Do not ask for th
    body's line endings.
 3. Read the `pr-writing` skill's `references/samples.md` and write the body in the same length and shape. Use the
    user's words from the brief as they are. Run the `humanizer` skill's checks on it and fix every tell.
-   The Why is one concrete scene a player can picture: for a fix, what they do, what they see, and how much
-   (`a torch next to where you land burns 10 turns of fuel it spent outside the reality bubble`); for a test,
-   refactor or perf PR, what the player would see break without it. Never describe code flow, and name no function,
-   flag or internal structure in Why or How unless the reader must type it, even when the brief uses it; the user
-   called `advances for the whole skip`, `counts from load` and a body of `CPU copy`/`batch`/`readback_load` slop.
+   The Why is one concrete scene a player can picture, in short sentences of one fact each: for a fix, what they
+   do and what they see (`drop a lit torch and wait 10 turns. the torch loses 20 turns of fuel.`); for a
+   test, refactor or perf PR, what the player would see break without it. Never describe code flow or stack
+   clauses, and name no function, flag, engine term or internal structure in Why or How unless the reader must type
+   it, even when the brief uses it; the user called `advances for the whole skip`, `counts from load`, `a torch next
+   to where you land burns 10 turns of fuel it spent outside the reality bubble` and a body of
+   `CPU copy`/`batch`/`readback_load` word salad.
    In a PR that batches fixes, write one short How item per `fix:` commit, also when two commits close the same
    issue. If the title has a count (`11 small bugs`), make it equal the number of How items: count `fix:` commits,
    not linked issues.
