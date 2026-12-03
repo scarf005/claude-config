@@ -145,7 +145,8 @@ def main():
              "the new cell (name, description) so the table keeps its width. If the wider cell is needed, append "
              "`# md-table-widened` to the commit command.")
     elif dirty:
-        deny("Files changed after the last diff review. Run `git diff --shortstat <base>...` and read the "
+        deny("Files changed after the last diff review. Run `git diff --shortstat <base>...` (<base> is a branch "
+             "or commit, never HEAD or @, e.g. `origin/main...`) and read the "
              "whole patch (`git diff <base>...`) in calls before the commit call, review it for correctness, "
              "make one LoC shrink pass, then commit.")
     elif unhumanized:
