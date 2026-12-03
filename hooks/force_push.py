@@ -2,7 +2,7 @@
 """PreToolUse hook: deny a force-push to a default branch (main, master), or to a branch whose open PR is approved.
 
 Default-branch force-push is allowed to a remote that the logged-in `gh` user owns. Other remotes need
-`git config claude.forcePushDefaultBranch true`, or OWNER/REPO for one remote repository. `false` denies all remotes.
+`git config claude.forcePushDefaultBranch true`, or OWNER/REPO to add one remote repository. `false` denies all remotes.
 A force-push that dismisses an approval needs the user's approval, then `CLAUDE_REVIEWED_PUSH_OK=1` in the command.
 Change requests, comments and approvals on a conflicting PR do not block.
 The repository is the `git -C` path, else a leading `cd PATH`, else the session's working directory.
@@ -12,21 +12,24 @@ import re
 import subprocess
 import sys
 
-PUSH = re.compile(r"\bgit\s+(?:-C\s+(\S+)\s+)?push\b(.*)")
+PUSH = re.compile(r"\bgit\s+(?:(?:-C\s+(\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?)\s+)*push\b(.*)")
+VALUE = re.compile(r"(?<!\S)(?:-o|--push-option|--repo|--receive-pack|--exec)\s+\S+")
+SLUG = re.compile(r"(?:^|//|@)github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$")
 FORCE = re.compile(r"(?:^|\s)(?:-f|--force\S*|-\w*f\w*|\+\S+)(?=\s|$)")
 DEFAULT = re.compile(r"(?<![\w/.-])(?:refs/heads/)?(?:main|master)(?![\w/.-])")
 CD = re.compile(r"^\s*cd\s+(\S+)\s*$")
 
 
 def allowed(repo, remote):
+    """Return True when a force-push to the default branch of `remote` is allowed. See the module docstring."""
     out = subprocess.run(["git", "-C", repo, "config", "--get", "claude.forcePushDefaultBranch"],
                          capture_output=True, text=True).stdout.strip()
     if out.lower() in ("true", "yes", "on", "1"):
         return True
-    slug = remote_slug(repo, remote) if remote else None
-    if not slug:
+    if out.lower() in ("false", "no", "off", "0") or not remote:
         return False
-    return out == slug if out else slug.split("/")[0] == github_login()
+    slug = remote_slug(repo, remote)
+    return bool(slug) and (out == slug or slug.split("/")[0] == github_login())
 
 
 def github_login():
@@ -34,14 +37,18 @@ def github_login():
 
     Reads the local `gh` config, so it works offline. Example: "octocat".
     """
-    return subprocess.run(["gh", "config", "get", "-h", "github.com", "user"],
-                          capture_output=True, text=True).stdout.strip()
+    try:
+        return subprocess.run(["gh", "config", "get", "-h", "github.com", "user"],
+                              capture_output=True, text=True).stdout.strip()
+    except OSError:  # `gh` is not installed.
+        return ""
 
 
 def remote_slug(repo, remote):
-    url = subprocess.run(["git", "-C", repo, "remote", "get-url", "--push", remote], capture_output=True, text=True).stdout
-    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?\s*$", url)
-    return m.group(1) if m else None
+    urls = subprocess.run(["git", "-C", repo, "remote", "get-url", "--push", "--all", remote],
+                          capture_output=True, text=True).stdout.split()
+    slugs = {m.group(1) if (m := SLUG.search(url)) else None for url in urls}
+    return slugs.pop() if len(slugs) == 1 else None
 
 
 def approvers(prs):
@@ -68,7 +75,7 @@ def reviewers(repo, remote, branch):
 
 
 def destinations(args):
-    words = [w for w in args.split() if not w.startswith("-")]
+    words = [w for w in VALUE.sub("", args).split() if not w.startswith("-")]
     return words[0] if words else None, [w.lstrip("+").split(":")[-1].removeprefix("refs/heads/") for w in words[1:]]
 
 
@@ -127,7 +134,8 @@ def main():
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": f"Force-push to a default branch is denied here ({part[:200]}). "
-                                    "Another owner's repository allows it with `git config claude.forcePushDefaultBranch true` (or OWNER/REPO).",
+                                    "It needs a remote the `gh` user owns, or `git config claude.forcePushDefaultBranch` "
+                                    "`true` or OWNER/REPO, and the config must not be `false`.",
     }}))
 
 
