@@ -19,22 +19,20 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(numbers('rg -n "gh pr create" notes.md', URL), [])
         self.assertEqual(numbers("gh pr create", "https://github.com/o/r/pull/5"), [])
 
-    def test_fixes_picks_rebase_when_body_asks_for_it_else_squash(self):
-        """#11137 asked "please rebase merge." and was squash-merged. A body without that request gets squash."""
-        self.assertEqual(fixes({"11137": pr(body="please rebase merge.")}, "me"),
-                         [("11137", "PR_1", "REBASE")])
-        self.assertEqual(fixes({"11137": pr(body="fixes #1")}, "me"),
-                         [("11137", "PR_1", "SQUASH")])
+    def test_fixes_sets_rebase_only_when_body_asks_for_it(self):
+        """#11137 asked "please rebase merge." and was squash-merged. A body without that request gets nothing."""
+        self.assertEqual(fixes({"11137": pr(body="please rebase merge.")}, "me"), [("11137", "PR_1")])
+        self.assertEqual(fixes({"11137": pr(body="fixes #1")}, "me"), [])
 
-    def test_fixes_lists_wrong_method_and_skips_matching_method(self):
-        self.assertEqual(len(fixes({"1": pr(body="Rebase-merge, please", autoMergeRequest={"mergeMethod": "SQUASH"})},
-                                   "me")), 1)
-        self.assertEqual(fixes({"1": pr(body="rebase merge", autoMergeRequest={"mergeMethod": "REBASE"})}, "me"), [])
-        self.assertEqual(fixes({"1": pr(body="Use Rebase and merge", autoMergeRequest={"mergeMethod": "REBASE"})},
-                               "me"), [])
+    def test_fixes_lists_squash_on_rebase_pr_and_skips_matching_method(self):
+        squash, rebase = {"mergeMethod": "SQUASH"}, {"mergeMethod": "REBASE"}
+        self.assertEqual(len(fixes({"1": pr(body="Rebase-merge, please", autoMergeRequest=squash)}, "me")), 1)
+        self.assertEqual(fixes({"1": pr(body="Use Rebase and merge", autoMergeRequest=rebase)}, "me"), [])
 
     def test_fixes_skips_drafts_other_authors_closed_and_unreadable_prs(self):
-        prs = {"1": pr(isDraft=True), "2": pr(author={"login": "other"}), "3": pr(state="MERGED"), "4": None}
+        body = "rebase merge"
+        prs = {"1": pr(body=body, isDraft=True), "2": pr(body=body, author={"login": "other"}),
+               "3": pr(body=body, state="MERGED"), "4": None}
         self.assertEqual(fixes(prs, "me"), [])
 
 

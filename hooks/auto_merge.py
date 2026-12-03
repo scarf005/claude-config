@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""PostToolUse hook: set auto-merge on each ready BN PR of the user after `gh pr create|ready`.
+"""PostToolUse hook: set rebase auto-merge on the user's ready BN PRs after `gh pr create|ready`.
 
 On 2026-12-03 PR #11137 asked "please rebase merge." in its body, and a maintainer squash-merged its 18 commits.
-Set auto-merge as the author before approval, so GitHub merges with the author's method: rebase when the body
-asks for a rebase merge, squash for any other PR. Skip draft PRs and set their auto-merge at `gh pr ready`. Call
-the `enablePullRequestAutoMerge` mutation, because `gh pr merge --auto` merges an already mergeable PR at once.
+Set auto-merge as the author before approval, so GitHub merges with the author's method. Do this only for a PR whose
+body asks for a rebase merge. Skip draft PRs and set their auto-merge at `gh pr ready`. Call the
+`enablePullRequestAutoMerge` mutation, because `gh pr merge --auto` merges an already mergeable PR at once.
 Print nothing on success. Block with each error and a rerun command on failure.
 """
 import json
@@ -17,8 +17,8 @@ from shell_words import gh_args
 REPO = "cataclysmbn/Cataclysm-BN"
 PR = re.compile(r"(?:github\.com/cataclysmbn/Cataclysm-BN/pull/|cataclysmbn/Cataclysm-BN#)(\d+)", re.I)
 REBASE = re.compile(r"\brebase(?:[- ]and)?[- ]merg", re.I)
-ENABLE = ("mutation($id: ID!, $m: PullRequestMergeMethod!) "
-          "{ enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $m}) { clientMutationId } }")
+ENABLE = ("mutation($id: ID!) "
+          "{ enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: REBASE}) { clientMutationId } }")
 
 
 def gh(*args):
@@ -45,15 +45,14 @@ def numbers(command, output):
 
 
 def fixes(prs, me):
-    """Return (number, node id, merge method) for each ready PR of `me` in `prs` ({number: `gh pr view` JSON or
-    None}) that has no auto-merge or the wrong merge method. Skip None entries."""
+    """Return (number, node id) for each ready PR of `me` in `prs` ({number: `gh pr view` JSON or None}) whose
+    body asks for a rebase merge and that has no rebase auto-merge. Skip None entries."""
     out = []
     for number, pr in prs.items():
         if not pr or pr["state"] != "OPEN" or pr["isDraft"] or pr["author"]["login"] != me:
             continue
-        method = "REBASE" if REBASE.search(pr["body"] or "") else "SQUASH"
-        if (pr["autoMergeRequest"] or {}).get("mergeMethod") != method:
-            out.append((number, pr["id"], method))
+        if REBASE.search(pr["body"] or "") and (pr["autoMergeRequest"] or {}).get("mergeMethod") != "REBASE":
+            out.append((number, pr["id"]))
     return out
 
 
@@ -68,9 +67,9 @@ def main():
            for n in found}
     failed = {n: "`gh pr view` failed" for n, pr in prs.items() if pr is None}
     failed |= {} if me else {n: "`gh api user` failed" for n in found}
-    for number, node, method in fixes(prs, me):
-        if error := gh("api", "graphql", "-f", f"query={ENABLE}", "-f", f"id={node}", "-f", f"m={method}")[1]:
-            failed[number] = f"{method}: {error}"
+    for number, node in fixes(prs, me):
+        if error := gh("api", "graphql", "-f", f"query={ENABLE}", "-f", f"id={node}")[1]:
+            failed[number] = error
     if failed:
         rerun = json.dumps({"tool_input": {"command": "gh pr ready"}, "tool_response": " ".join(
             f"{REPO}#{n}" for n in failed)})
