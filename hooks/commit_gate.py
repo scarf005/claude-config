@@ -14,6 +14,8 @@ import re
 import subprocess
 import sys
 
+from shell_words import commands
+
 GIT = (r"^\s*(?:\(\s*|(?:env|command|exec)\s+|\w+=\S*\s+|(?:ba|z|fi)?sh\s+-c\s+['\"])*git\s+"
        r"(?:(?:-[Cc]\s+(?:'[^']*'|\"[^\"]*\"|[^\s'\"])+|--[\w-]+(?:=\S+)?)\s+)*")
 COMMIT = re.compile(GIT + r"commit(?![-\w])")
@@ -120,11 +122,17 @@ def repadded_rows(diff):
 
 
 def commit_diff(command, cwd):
-    """Return the patch the commit records: staged changes (all tracked edits with -a), on top of HEAD~1 with --amend."""
+    """Return the patch that `command` commits in `cwd`, to check it before the commit runs.
+
+    With `git commit -- a.md`, return the working copy changes of a.md. Without paths, return the staged changes, or
+    all tracked changes with -a. With --amend, compare to HEAD~1. Return "" when git cannot run in `cwd`.
+    """
     base = "HEAD~1" if re.search(r"--amend\b", command) else "HEAD"
-    staged = [] if re.search(r"\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)\b", command) else ["--cached"]
+    paths = next((argv[argv.index("--"):] for argv in commands(command)
+                  if argv[0] == "git" and "commit" in argv and "--" in argv), [])
+    staged = [] if paths or re.search(r"\s(?:-[a-zA-Z]*a[a-zA-Z]*|--all)\b", command) else ["--cached"]
     try:
-        return subprocess.run(["git", "diff", *staged, base], cwd=cwd, capture_output=True, text=True).stdout
+        return subprocess.run(["git", "diff", *staged, base, *paths], cwd=cwd, capture_output=True, text=True).stdout
     except OSError:  # The session cwd is gone, or the commit runs in another repository.
         return ""
 
