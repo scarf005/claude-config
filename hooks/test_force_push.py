@@ -37,6 +37,21 @@ class ForcePushTest(unittest.TestCase):
             subprocess.run(["git", "-C", d, "config", "claude.forcePushDefaultBranch", "o/r"], check=True)
             self.assertIsNotNone(violation("git push --force-with-lease=main", d))
 
+    def test_allows_force_push_to_own_remote_without_opt_in(self):
+        """gh user `me`, no opt-in: allow `origin` (me/r), deny `upstream` (o/r). `config false` denies `origin`."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("force_push.github_login", lambda: "me", create=True):
+            subprocess.run(["git", "init", "-q", d], check=True)
+            for name, slug in [("origin", "me/r"), ("upstream", "o/r")]:
+                url = f"https://github.com/{slug}.git"
+                subprocess.run(["git", "-C", d, "remote", "add", name, url], check=True)
+            self.assertIsNone(violation("git push -f origin main", d))
+            self.assertIsNotNone(violation("git push -f upstream main", d))
+            subprocess.run(["git", "-C", d, "config", "claude.forcePushDefaultBranch", "false"], check=True)
+            self.assertIsNotNone(violation("git push -f origin main", d))
+
     def test_plain_push_and_feature_branch_force_are_allowed(self):
         self.assertIsNone(violation("git push origin main", "/r", only()))
         self.assertIsNone(violation("git push --force-with-lease origin feat/x", "/r", only()))
