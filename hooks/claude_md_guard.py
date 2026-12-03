@@ -9,10 +9,26 @@ import os
 import re
 import sys
 
-from commit_gate import SHELL_EDIT, has
+from commit_gate import GIT, HEREDOC, QUOTED, SEPARATOR
 
 NAME = re.compile(r"(?i)\bCLAUDE[\w.-]*\.md\b")
-REMOVE = re.compile(r"^\s*(?:gio\s+trash|tmp-rm|rm|trash|unlink|ln)\b")
+SH_C = re.compile(r"\b(?:ba|z|fi)?sh\s+-c\s+(['\"])(.*?)\1", re.S)
+REDIRECT_TARGET = re.compile(r"(?<![<>&\d-])\d*>>?\|?\s*([^\s;&|<>]+)")
+EDITOR = re.compile(r"^\s*(?:(?:env|command|exec|sudo)\s+|\w+=\S*\s+)*(?:sed\s+(?:-\w+\s+)*-\w*i|perl\s+-\w*i|"
+                    r"patch|tee|cp|mv|install|truncate|rm|unlink|ln|trash|tmp-rm|gio\s+trash)\b|"
+                    + GIT + r"(?:checkout|restore|rm|mv|apply|am|merge|cherry-pick|rebase|revert|stash\s+(?:pop|apply))\b")
+
+
+def edits_claude_md(command):
+    """True when a simple command edits, moves or deletes a CLAUDE*.md file, or redirects output into one.
+
+    Heredoc bodies and quoted text are data, so `wc -c CLAUDE.md; sed -E 's/a/<b>/'` passes. A quoted string that
+    is itself such a path (`rm "CLAUDE.md"`) and the script of `bash -c '...'` still count.
+    """
+    command = SH_C.sub(lambda m: f"; {m[2]} ;", HEREDOC.sub(r"<<\2", command))
+    command = QUOTED.sub(lambda m: m[0][1:-1] if NAME.fullmatch(os.path.basename(m[0][1:-1])) else "''", command)
+    return any(any(NAME.fullmatch(os.path.basename(t)) for t in REDIRECT_TARGET.findall(part))
+               or (EDITOR.search(part) and NAME.search(part)) for part in SEPARATOR.split(command))
 
 
 def violation(tool, args):
@@ -20,8 +36,7 @@ def violation(tool, args):
         path = args.get("file_path") or args.get("notebook_path") or ""
         return bool(NAME.fullmatch(os.path.basename(path)))
     command = args.get("command") if tool == "Bash" else None
-    return isinstance(command, str) and bool(NAME.search(command)) and (
-        has(SHELL_EDIT, command) or has(REMOVE, command))
+    return isinstance(command, str) and bool(NAME.search(command)) and edits_claude_md(command)
 
 
 def main():

@@ -54,14 +54,26 @@ def token_segments(command):
     try:
         tokens = list(lexer)
     except ValueError:
-        return [command.replace("\n", " ").split()]
+        return gh_commands(command.replace("\n", " ").split())
     parts = [[]]
     for token in tokens:
         if set(token) <= set(";&|\n"):
             parts.append([])
         else:
             parts[-1].append(token.replace("\n", " "))
-    return parts
+    return [gh for part in parts for gh in gh_commands(part)]
+
+
+def gh_commands(words):
+    """Return `words` as `["gh", ...]` when `gh` is the command, after assignments, `env` and the like or a path;
+    the script of `bash -c '...'` is split again. Any other command gives `[[]]`, so quoted text never matches."""
+    i = 0
+    while i < len(words) and (re.match(r"\w+=", words[i]) or words[i] in ("env", "command", "exec", "time", "sudo")):
+        i += 1
+    name = os.path.basename(words[i]) if i < len(words) else ""
+    if name in ("sh", "bash", "zsh", "fish") and words[i + 1:i + 2] == ["-c"] and i + 2 < len(words):
+        return token_segments(words[i + 2])
+    return [["gh", *words[i + 1:]]] if name == "gh" else [[]]
 
 
 def segments(command):
