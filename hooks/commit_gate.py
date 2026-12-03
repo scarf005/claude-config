@@ -29,6 +29,8 @@ SHELL_EDIT = re.compile(r"^(?!" + COMMIT.pattern[1:] + r").*?(?:"
                         + r"(?:apply|am|checkout|restore|merge|cherry-pick|rebase|revert|stash\s+(?:pop|apply)|mv|rm)\b)")
 SEPARATOR = re.compile(r"&&|\|\||;|\||\n")
 EDITS = ("Edit", "MultiEdit", "Write", "NotebookEdit")
+# Quoted text is an argument (`awk 'n > 1'`, `rg "a > b"`), never a redirect.
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 HEREDOC = re.compile(r"<<-?\s*\\?['\"]?(\w+)['\"]?(.*?\n).*?^\s*\1\s*$", re.S | re.M)
 
 
@@ -62,6 +64,10 @@ def has(pattern, command):
         pattern.search(part) for part in SEPARATOR.split(HEREDOC.sub(r"<<\2", command)))
 
 
+def is_shell_edit(command):
+    return isinstance(command, str) and has(SHELL_EDIT, QUOTED.sub("''", command))
+
+
 def tool_uses(lines):
     for line in lines:
         try:
@@ -83,7 +89,7 @@ def needs_review(lines):
         # A commit message may span lines, and a line such as `- a > b` then looks like a redirect.
         if has(COMMIT, command):
             continue
-        if name in EDITS or has(SHELL_EDIT, command):
+        if name in EDITS or is_shell_edit(command):
             measured = read = False
         else:
             measured = measured or has(SHORTSTAT, command)
@@ -99,7 +105,7 @@ def needs_humanizer(lines):
     uses = list(tool_uses(lines))
     loaded = any(name == "Skill" and args.get("skill") == "humanizer" for name, args in uses)
     return not loaded and any(
-        name in EDITS or has(SHELL_EDIT, args.get("command") if name == "Bash" else None) for name, args in uses)
+        name in EDITS or is_shell_edit(args.get("command") if name == "Bash" else None) for name, args in uses)
 
 
 def repadded_rows(diff):
