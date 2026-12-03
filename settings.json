@@ -504,7 +504,8 @@
     "allow": [
       "$defaults",
       "Git push of any branch (new, existing, or deleted, including `--force-with-lease`) to a repository owned by the user's GitHub account `scarf005` (github.com/scarf005/*, typically the `origin` remote). The user requires these pushes to be allowed without asking.",
-      "Starting, rerunning, watching, or cancelling GitHub Actions runs (`gh workflow run`, `gh run rerun|watch|cancel`) in repositories owned by `scarf005`."
+      "Starting, rerunning, watching, or cancelling GitHub Actions runs (`gh workflow run`, `gh run rerun|watch|cancel`) in repositories owned by `scarf005`.",
+      "Submitting a pull request review (approve or comment, via `gh pr review` or `gh api -X POST repos/cataclysmbn/Cataclysm-BN/pulls/<n>/reviews`) as `scarf005` on cataclysmbn/Cataclysm-BN pull requests, including posting the reviews of the user's own `bn-pr-review` script. The user maintains this repository and requires these reviews to be allowed without asking."
     ],
     "environment": [
       "### Org-wide",
