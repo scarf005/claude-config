@@ -62,6 +62,7 @@
     ],
     "defaultMode": "auto"
   },
+  "model": "opus",
   "skillOverrides": {
     "grill-me": "off",
     "ffmpeg": "off",
@@ -491,7 +492,7 @@
   },
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "high",
+      "effortLevel": "medium",
       "autoCompactWindow": "auto"
     },
     "claude-sonnet-5-5": {
