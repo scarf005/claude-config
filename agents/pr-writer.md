@@ -23,6 +23,9 @@ only the brief and what you read yourself; that is on purpose. Do not ask for th
    The Why of a fix is one concrete scene a player can picture: what they do, what they see, and how much
    (`a torch next to where you land burns 10 turns of fuel it spent outside the reality bubble`). Never describe code
    flow; the user called `advances for the whole skip` and `counts from load` slop.
+   In a PR that batches fixes, write one short How item per `fix:` commit, also when two commits close the same
+   issue. If the title has a count (`11 small bugs`), make it equal the number of How items: count `fix:` commits,
+   not linked issues.
 4. Put a capture from the brief in Testing under the local test line, as `![what it shows](url)`. The words
    `no player-visible change` or `captures unavailable: <reason>` in a brief mean there is no capture; leave them
    out of the body.
