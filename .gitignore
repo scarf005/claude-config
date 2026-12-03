@@ -9,6 +9,8 @@
 !skills/
 !skills/**
 /skills/synced/
+!eval/
+!eval/**
 !hooks/
 !hooks/shell_words.py
 !hooks/korean_reply.py
