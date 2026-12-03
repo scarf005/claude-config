@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from korean_reply import is_english
+from korean_reply import has_contrast, is_english
 
 HOOK = Path(__file__).with_name("korean_reply.py")
 STICKER = "/home/scarf/사진/corn/에리콘 DX/025.png"
@@ -78,6 +78,17 @@ class Main(unittest.TestCase):
 
     def test_passes_korean_last_assistant_message(self):
         self.assertEqual(run_hook([user("q"), assistant(KOREAN)], last=KOREAN), "")
+
+
+class ContrastTest(unittest.TestCase):
+    def test_flags_corrective_contrasts(self):
+        self.assertTrue(has_contrast("WishDuck이 남긴 건 리뷰가 아니라 댓글 하나예요."))
+        self.assertTrue(has_contrast("단순 오류가 아닌 설계 문제예요."))
+
+    def test_passes_plain_statements_and_code(self):
+        self.assertFalse(has_contrast("WishDuck의 리뷰 의견은 반영되지 않았어요."))
+        self.assertFalse(has_contrast("`A가 아니라 B` 형태는 쓰지 않아요."))
+        self.assertFalse(has_contrast("속도뿐만 아니라 메모리도 줄었어요."))
 
 
 if __name__ == "__main__":

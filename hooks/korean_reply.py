@@ -16,6 +16,8 @@ WORD = re.compile(r"[가-힣]+")
 LATIN = re.compile(r"[A-Za-z]")
 RUN = re.compile(r"\b[A-Za-z]{2,}(?:[ ,]+[A-Za-z]{2,}){3}\b")
 CODE = re.compile(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|[^\s`]*/[^\s`]*", re.S)
+# "A가 아니라 B", "단순 A가 아닌": a contrast that reads as a correction of the user.
+CONTRAST = re.compile(r"[가-힣](?:가|이) 아니라\b|단순[^.\n]{0,30}(?:가|이) 아닌")
 
 
 def is_english(text):
@@ -25,6 +27,10 @@ def is_english(text):
         for line in text.splitlines()
         if not line.lstrip().startswith("|")
     )
+
+
+def has_contrast(text):
+    return bool(CONTRAST.search(CODE.sub("", text)))
 
 
 def final_texts(data):
@@ -45,7 +51,15 @@ def main():
     data = json.load(sys.stdin)
     if data.get("stop_hook_active") or not data.get("transcript_path"):
         return
-    bad = [t for t in final_texts(data) if is_english(t)]
+    texts = final_texts(data)
+    if any(has_contrast(t) for t in texts):
+        print(json.dumps({
+            "decision": "block",
+            "reason": "Rewrite the reply without an \"A가 아니라 B\" or \"단순 A가 아닌\" contrast: state B alone. "
+                      "Give only the substantive answer; do not mention this hook.",
+        }, ensure_ascii=False))
+        return
+    bad = [t for t in texts if is_english(t)]
     if bad:
         print(json.dumps({
             "decision": "block",
