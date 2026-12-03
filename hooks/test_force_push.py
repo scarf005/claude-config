@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from force_push import approvers, reviewed, violation
+from force_push import approvers, github_login, reviewed, violation
 
 
 def only(*repos):
@@ -42,7 +42,7 @@ class ForcePushTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch("force_push.github_login", lambda: "me", create=True):
+                mock.patch("force_push.github_login", lambda: "me"):
             subprocess.run(["git", "init", "-q", d], check=True)
             for name, slug in [("origin", "me/r"), ("upstream", "o/r")]:
                 url = f"https://github.com/{slug}.git"
@@ -53,8 +53,27 @@ class ForcePushTest(unittest.TestCase):
             subprocess.run(["git", "-C", d, "config", "remote.origin.pushurl", "https://github.com/o/r.git"], check=True)
             self.assertIsNotNone(violation("git push -f origin main", d))
             subprocess.run(["git", "-C", d, "config", "--unset", "remote.origin.pushurl"], check=True)
+            # Each command pushes to o/r: an option value is not the remote, and git options may precede `push`.
+            for cmd in ["git push -o origin -f upstream main", "git push --repo origin -f upstream main",
+                        "git -c a.b=c push -f upstream main", "git --no-pager push -f upstream main"]:
+                self.assertIsNotNone(violation(cmd, d), cmd)
+            # A second push URL on o/r, then a look-alike host: deny.
+            for url in ["https://github.com/me/r.git", "https://github.com/o/r.git"]:
+                subprocess.run(["git", "-C", d, "config", "--add", "remote.origin.pushurl", url], check=True)
+            self.assertIsNotNone(violation("git push -f origin main", d))
+            subprocess.run(["git", "-C", d, "remote", "add", "fake", "https://notgithub.com/me/r.git"], check=True)
+            self.assertIsNotNone(violation("git push -f fake main", d))
+            subprocess.run(["git", "-C", d, "config", "--unset-all", "remote.origin.pushurl"], check=True)
+            # A slug opt-in for another repository keeps the own remote allowed.
+            subprocess.run(["git", "-C", d, "config", "claude.forcePushDefaultBranch", "o/r"], check=True)
+            self.assertIsNone(violation("git push -f origin main", d))
             subprocess.run(["git", "-C", d, "config", "claude.forcePushDefaultBranch", "false"], check=True)
             self.assertIsNotNone(violation("git push -f origin main", d))
+
+    def test_denies_own_remote_when_gh_is_missing(self):
+        """`gh` not on PATH: `github_login` returns "" so the force-push stays denied instead of crashing the hook."""
+        with mock.patch("force_push.subprocess.run", side_effect=FileNotFoundError):
+            self.assertEqual("", github_login())
 
     def test_plain_push_and_feature_branch_force_are_allowed(self):
         self.assertIsNone(violation("git push origin main", "/r", only()))
