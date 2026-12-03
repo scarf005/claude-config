@@ -32,10 +32,13 @@ def target(command):
                 repo = token.removeprefix("--repo=")
             elif token in VALUED:
                 next(args, None)
+            elif token == "--disable-auto" and argv[1] == "merge":
+                break  # merges nothing
             elif not token.startswith("-") and pr is None:
                 m = URL.search(token)
                 pr, repo = (m.group(2), m.group(1)) if m else (token.lstrip("#"), repo)
-        return pr, repo
+        else:
+            return pr, repo
     return None
 
 

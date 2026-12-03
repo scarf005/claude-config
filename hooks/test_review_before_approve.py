@@ -15,6 +15,15 @@ class ReviewBeforeApproveTest(unittest.TestCase):
         self.assertIsNone(target("gh pr review 11062 -R o/r --comment -b hi"))
         self.assertIsNone(target("gh pr view 11062 -R o/r"))
 
+    def test_disabling_auto_merge_is_not_a_merge(self):
+        # Checks that `--disable-auto` merges nothing, also in a loop over `$n`, and that a later merge still counts.
+        self.assertIsNone(target("gh pr merge 11139 -R o/r --disable-auto"))
+        self.assertIsNone(target('for n in 1 2; do gh pr merge "$n" --disable-auto; done'))
+        self.assertEqual(target("gh pr merge 1 --disable-auto && gh pr merge 2 --squash"), ("2", None))
+        # `--disable-auto` as the value of `-t` or `-b` is only text: the merge and the approval still count.
+        self.assertEqual(target("gh pr merge 5 --squash -t --disable-auto"), ("5", None))
+        self.assertEqual(target("gh pr review 5 --approve -b --disable-auto"), ("5", None))
+
     def test_quoted_and_heredoc_text_is_not_a_merge(self):
         # Checks a read-only script whose heredoc names a merge, and an echo of a merge: neither merges.
         self.assertIsNone(target("python3 - <<'EOF'\nx = 'gh pr merge https://github.com/o/r/pull/12'\nEOF"))
