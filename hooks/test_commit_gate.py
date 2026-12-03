@@ -1,12 +1,13 @@
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from commit_gate import COMMIT, has, main, needs_humanizer, needs_review, repadded_rows
+from commit_gate import COMMIT, commit_diff, has, main, needs_humanizer, needs_review, repadded_rows
 
 
 def use(name, **args):
@@ -116,6 +117,33 @@ class CommitGateTest(unittest.TestCase):
             "+| `linux`              | a    |", "+| `osx-universal-dist` | b    |"])
         self.assertEqual(3, repadded_rows(widened))
         self.assertEqual(0, repadded_rows("-| `osx-x64` | b    |\n+| `osx-dist` | b   |\n--- a/x.md\n+++ b/x.md"))
+
+    def test_reads_the_named_paths_of_a_commit(self):
+        # `git commit -- a.md` records the working copy of a.md and leaves out staged b.md. Widen one table in
+        # each file, stage b.md only, and count 3 padding rows for `-- a.md`, 0 for `-- c.txt`.
+        narrow = "| N | I |\n| --- | --- |\n| a | b |\n| c | d |\n"
+        wide = "| N  | I |\n| ---- | --- |\n| a  | b |\n| cc | d |\n"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        with tempfile.TemporaryDirectory() as repo, mock.patch.dict(os.environ, env, clear=True):
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo, check=True)
+
+            def write(name, text):
+                with open(f"{repo}/{name}", "w") as f:
+                    f.write(text)
+
+            git("init", "-q")
+            for name, text in [("a.md", narrow), ("b.md", narrow), ("c.txt", "x\n")]:
+                write(name, text)
+            git("add", ".")
+            git("commit", "-qm", "base")
+            write("b.md", wide)
+            git("add", "b.md")
+            write("a.md", wide)
+            write("c.txt", "y\n")
+            self.assertEqual(3, repadded_rows(commit_diff('git commit -m "a; b" -- a.md', repo)))
+            self.assertEqual(0, repadded_rows(commit_diff("git add c.txt && git commit -m x -- c.txt", repo)))
 
 
 if __name__ == "__main__":
