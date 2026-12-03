@@ -354,7 +354,7 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/auto_merge.py\"",
-            "timeout": 30
+            "timeout": 60
           }
         ]
       }

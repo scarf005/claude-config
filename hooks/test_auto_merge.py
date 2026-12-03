@@ -7,7 +7,8 @@ READY = "✓ Pull request cataclysmbn/Cataclysm-BN#11137 is marked as \"ready fo
 
 
 def pr(**fields):
-    return {"author": {"login": "me"}, "state": "OPEN", "isDraft": False, "body": "", "autoMergeRequest": None} | fields
+    return {"id": "PR_1", "author": {"login": "me"}, "state": "OPEN", "isDraft": False, "body": "",
+            "autoMergeRequest": None} | fields
 
 
 class AutoMergeTest(unittest.TestCase):
@@ -21,9 +22,9 @@ class AutoMergeTest(unittest.TestCase):
     def test_fixes_picks_rebase_when_body_asks_for_it_else_squash(self):
         """#11137 asked "please rebase merge." and was squash-merged. A body without that request gets squash."""
         self.assertEqual(fixes({"11137": pr(body="please rebase merge.")}, "me"),
-                         ["gh pr merge 11137 -R cataclysmbn/Cataclysm-BN --auto --rebase"])
+                         [("11137", "PR_1", "REBASE")])
         self.assertEqual(fixes({"11137": pr(body="fixes #1")}, "me"),
-                         ["gh pr merge 11137 -R cataclysmbn/Cataclysm-BN --auto --squash"])
+                         [("11137", "PR_1", "SQUASH")])
 
     def test_fixes_lists_wrong_method_and_skips_matching_method(self):
         self.assertEqual(len(fixes({"1": pr(body="Rebase-merge, please", autoMergeRequest={"mergeMethod": "SQUASH"})},
