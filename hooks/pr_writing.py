@@ -145,6 +145,8 @@ def body_files(command):
 
 
 PERF_SPEEDUP = re.compile(r"\b\d+(?:\.\d+)?x\b")
+BUILD_SPEED = re.compile(r"(?i)\b(?:ci|ccache|workflows?|github actions|builds|(?:the|a)\s+(?:\w+\s+)?build|"
+                         r"(?:build|compile|link) times?)\b")
 
 
 def titles(command):
@@ -159,11 +161,16 @@ def titles(command):
 
 
 def title_problem(command):
-    """Return a deny reason for a speedup title without the perf type, or a `perf` title without a measured
-    speedup such as `10x`, else None."""
+    """Return a deny reason for a speedup title without the perf, ci or build type, a `perf` title about CI or
+    build speed, or a `perf` title without a measured speedup such as `10x`, else None."""
     for title in titles(command):
-        if not re.match(r"perf\b", title) and (PERF_SPEEDUP.search(title) or re.search(r"\bfaster\b", title)):
-            return f"`{title}` claims a speedup, so it is a perf PR: start the title with `perf:`."
+        if re.match(r"perf\b", title) and BUILD_SPEED.search(title):
+            return (f"`{title}` has a CI or build speedup. Start it with `ci:` or `build:`. Use `perf:` only for "
+                    "game speed.")
+        speedup = PERF_SPEEDUP.search(title) or re.search(r"\bfaster\b", title)
+        if speedup and not re.match(r"(?:perf|ci|build)\b", title):
+            return (f"`{title}` has a speedup. Start it with `perf:` for game speed, or with `ci:` or `build:` "
+                    "for CI or build speed.")
         if re.match(r"perf\b", title) and not PERF_SPEEDUP.search(title):
             return (
                 f"`{title}` names the code change. A perf title names what the player does and the measured "

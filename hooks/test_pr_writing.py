@@ -62,6 +62,21 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNone(deny_reason(data("perf: skip time again with NPC helpers (34x faster)")))
         self.assertIsNone(deny_reason(data("fix: stop pets waiting 8100 turns")))
 
+    def test_ci_speedup_title_needs_ci_or_build_type(self):
+        """PR 11129 merged as `perf: speed up macOS PR builds (up to 82x faster)`. The user wants `perf` only for
+        game speed. Denies that title, allows it with `ci:`, and allows a perf title that uses "build" as a verb."""
+        data = lambda title: {"tool_name": "Bash", "agent_type": "pr-writer",
+                              "tool_input": {"command": f"gh pr edit 5 -R o/r --title '{title}'"}}
+        self.assertIn("ci:", deny_reason(data("perf: speed up macOS PR builds (up to 82x faster)")))
+        self.assertIsNone(deny_reason(data("ci: speed up macOS PR builds (up to 82x faster)")))
+        self.assertIsNone(deny_reason(data("perf: build tinted sprites faster from the atlas (3x faster)")))
+        for title in ("perf: speed up the macOS build (82x faster)", "perf: cut link time (3x faster)",
+                      "perf: speed up GitHub Actions test runs (3x faster)"):
+            self.assertIn("ci:", deny_reason(data(title)), title)
+        for title in ("perf: compile Lua scripts once per save (3x faster)",
+                      "perf: skip shader compilation each frame (5x faster)"):
+            self.assertIsNone(deny_reason(data(title)), title)
+
     def test_perf_body_without_provenance_label_bars_webp_and_with_median_of_5_or_more(self):
         """PR 11049 captioned its bars `(fork CI)` and used a bars-only animation (pr11046-bars.webp); the user
         asked for no label and only game recordings with bars. A median of 5 or more rounds passes, 3 is denied."""
