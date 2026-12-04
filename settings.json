@@ -28,7 +28,8 @@
       "Bash(git gtr clean:*)",
       "EnterWorktree",
       "Bash(gh pr edit:*)",
-      "Bash(gh pr create:*)"
+      "Bash(gh pr create:*)",
+      "Bash(falsify-claim:*)"
     ],
     "deny": [
       "Bash(*DROP DATABASE*)",
@@ -110,32 +111,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/banned_words.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/korean_reply.py\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/deferred_work.py\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/sticker.py\" check",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/unstacked_pr.py\"",
-            "timeout": 25
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/ci_watch.py\"",
             "timeout": 10
           }
         ]
@@ -172,17 +148,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/capture_timeout.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/cast_upload.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/cmake_preset.py\"",
             "timeout": 5
           },
           {
@@ -197,21 +163,6 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/bench_rounds.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/null_sink.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/pr_writing.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/force_push.py\"",
             "timeout": 5
           },
@@ -222,27 +173,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/banned_words.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/md_table.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/amend_author.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/commit_gate.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/android_dump.py\"",
             "timeout": 5
           },
           {
@@ -263,31 +194,6 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/stack_size.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/pr_writing.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|MultiEdit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/banned_words.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/prose_gate.py\"",
             "timeout": 5
           }
         ]
@@ -480,7 +386,8 @@
       "git gtr *",
       "git worktree *",
       "git -C * gtr *",
-      "git -C * worktree *"
+      "git -C * worktree *",
+      "falsify-claim *"
     ]
   },
   "spinnerTipsEnabled": false,

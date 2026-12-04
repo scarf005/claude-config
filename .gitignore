@@ -45,5 +45,7 @@
 !hooks/test_banned_words.py
 !commands/
 !commands/voice.md
+!bin/
+!bin/falsify-claim
 !hooks/options_struct_scan.py
 !hooks/test_options_struct_scan.py

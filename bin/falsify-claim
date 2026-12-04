@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Cross-model adversarial falsifier: run Gemini 4 Neon via `agy -p` in a clean read-only session to disprove a claim.
+
+Exit codes:
+  0  verified (survived falsification)
+  2  refuted (counter-evidence found)
+  3  unverified (could not confirm from primary repo evidence)
+  1  execution or parse error
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+DEFAULT_MODEL = "gemini-4-neon-high"
+MEDIUM_MODEL = "gemini-4-neon-medium"
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": ["refuted", "unverified", "verified"]},
+        "summary": {"type": "string"},
+        "counter_evidence": {"type": "array", "items": {"type": "string"}},
+        "checked_locations": {"type": "array", "items": {"type": "string"}},
+        "gaps": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["verdict", "summary", "counter_evidence", "checked_locations", "gaps"],
+}
+
+PROMPT_TEMPLATE = """You are an independent adversarial falsifier. Your sole job is to DISPROVE the claim below using primary evidence in this repository.
+
+Rules:
+1. Read-only: never modify files, git state, or external services. Assume the claim is FALSE, EXAGGERATED, or BASED ON PARTIAL READING until primary evidence forces otherwise.
+2. Never trust line numbers, snippets, or summaries inside the claim. Read every referenced function, class, JSON object, and inherited parent (`copy-from`/`abstract`) from start to end.
+3. Look specifically for later branches in the same function, default parameters, flags, probabilistic rolls, callers, or git history showing why a line was intentionally removed or written that way.
+4. For claims asserting "always", "never", or a specific rate on probabilistic/conditional behavior, check whether the code actually guarantees that behavior; a single observation is not proof.
+5. Return `refuted` if you find counter-evidence or a factual error in the claim or its stated cause.
+6. Return `unverified` if any material part of the claim cannot be confirmed from files/git history here.
+7. Return `verified` ONLY if you independently confirmed every factual assertion and stated cause with zero counter-evidence.
+8. Keep all strings concise and factual, citing exact file paths and line ranges you actually read.
+
+Claim to falsify:
+---
+{claim}
+---
+"""
+
+
+def read_claim(args):
+    if args.claim_file:
+        with open(args.claim_file, encoding="utf-8") as f:
+            return f.read().strip()
+    if args.claim:
+        text = " ".join(args.claim).strip()
+        if text != "-":
+            return text
+    if not sys.stdin.isatty():
+        return sys.stdin.read().strip()
+    return ""
+
+
+def extract_result(stdout):
+    raw = stdout.strip()
+    if not raw:
+        return None
+    data = json.loads(raw)
+    if isinstance(data, dict) and "verdict" in data:
+        return data
+    for key in ("structured_output", "result", "response", "text", "output"):
+        val = data.get(key) if isinstance(data, dict) else None
+        if isinstance(val, dict) and "verdict" in val:
+            return val
+        if isinstance(val, str):
+            val = val.strip()
+            if val.startswith("```"):
+                val = "\n".join(val.splitlines()[1:]).removesuffix("```").strip()
+            try:
+                parsed = json.loads(val)
+                if isinstance(parsed, dict) and "verdict" in parsed:
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+    return None
+
+
+def format_report(result):
+    lines = [f"VERDICT: {result['verdict'].upper()}", f"Summary: {result['summary']}"]
+    for label, key in (("Counter-evidence", "counter_evidence"), ("Gaps", "gaps"), ("Checked", "checked_locations")):
+        items = result.get(key) or []
+        if items:
+            lines.append(f"{label}:")
+            lines.extend(f"  - {item}" for item in items)
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Falsify a claim against a repository using Gemini 4 Neon via agy.")
+    parser.add_argument("--repo", default=".", help="Repository path to inspect (default: cwd).")
+    parser.add_argument("--model", default=None, help=f"agy model (default: {DEFAULT_MODEL}).")
+    parser.add_argument("--medium", action="store_true", help=f"Shortcut for --model {MEDIUM_MODEL}.")
+    parser.add_argument("--timeout", type=int, default=300, help="Print timeout in seconds (default: 300).")
+    parser.add_argument("--claim-file", help="Read claim text from file.")
+    parser.add_argument("--json", action="store_true", help="Print raw JSON verdict.")
+    parser.add_argument("claim", nargs="*", help="Claim text, or '-' to read from stdin.")
+    args = parser.parse_args()
+
+    claim = read_claim(args)
+    if not claim:
+        print("falsify-claim: provide claim text, --claim-file, or stdin", file=sys.stderr)
+        sys.exit(1)
+
+    model = args.model or (MEDIUM_MODEL if args.medium else DEFAULT_MODEL)
+    repo = os.path.abspath(args.repo)
+    prompt = PROMPT_TEMPLATE.format(claim=claim)
+    cmd = [
+        "agy",
+        "--model", model,
+        "--mode", "auto",
+        "--sandbox",
+        "--disable-slash-commands",
+        "--output-format", "json",
+        "--json-schema", json.dumps(SCHEMA),
+        "--print-timeout", f"{args.timeout}s",
+        "-p", prompt,
+    ]
+    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr or proc.stdout or f"agy exited with {proc.returncode}\n")
+        sys.exit(1)
+
+    try:
+        result = extract_result(proc.stdout)
+    except json.JSONDecodeError as exc:
+        sys.stderr.write(f"falsify-claim: failed to parse agy output: {exc}\n{proc.stdout[:500]}\n")
+        sys.exit(1)
+    if not result:
+        sys.stderr.write(f"falsify-claim: unexpected agy JSON shape:\n{proc.stdout[:500]}\n")
+        sys.exit(1)
+
+    print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else format_report(result))
+    codes = {"verified": 0, "refuted": 2, "unverified": 3}
+    sys.exit(codes.get(result["verdict"], 1))
+
+
+if __name__ == "__main__":
+    main()
