@@ -29,7 +29,8 @@
       "EnterWorktree",
       "Bash(gh pr edit:*)",
       "Bash(gh pr create:*)",
-      "Bash(falsify-claim:*)"
+      "Bash(falsify-claim:*)",
+      "Bash(gh pr:*)"
     ],
     "deny": [
       "Bash(*DROP DATABASE*)",
@@ -63,7 +64,6 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "skillOverrides": {
     "grill-me": "off",
     "ffmpeg": "off",
