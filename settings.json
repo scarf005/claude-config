@@ -420,7 +420,7 @@
       "autoCompactWindow": "auto"
     },
     "claude-fable-5-2": {
-      "effortLevel": "xhigh",
+      "effortLevel": "high",
       "autoCompactWindow": "auto"
     }
   },
