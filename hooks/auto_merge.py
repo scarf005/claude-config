@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""PostToolUse hook: set rebase auto-merge on the user's ready BN PRs after `gh pr create|ready`.
+"""Set rebase auto-merge on the user's ready BN PRs whose body asks for a rebase merge.
 
 On 2026-12-03 PR #11137 asked "please rebase merge." in its body, and a maintainer squash-merged its 18 commits.
-Set auto-merge as the author before approval, so GitHub merges with the author's method. Do this only for a PR whose
-body asks for a rebase merge. Skip draft PRs and set their auto-merge at `gh pr ready`. Call the
+On 2026-12-06 #11179 was squash-merged the same way: another agent opened it, so the `gh pr create` hook never ran.
+Set auto-merge as the author before approval, so GitHub merges with the author's method. Skip draft PRs. Call the
 `enablePullRequestAutoMerge` mutation, because `gh pr merge --auto` merges an already mergeable PR at once.
-Print nothing on success. Block with each error and a rerun command on failure.
+
+Modes:
+1. PostToolUse hook: after `gh pr create|ready|edit` or `git push`, check every open BN PR of the user.
+   Print nothing on success. Block with each error and a rerun command on failure.
+2. `auto_merge.py --sweep`: the same check for the bn-pr-automerge.timer unit, which covers PRs that other agents
+   open or push. Exit 1 with each error on stderr on failure.
 """
 import json
 import re
 import subprocess
 import sys
 
-from shell_words import gh_args
+from shell_words import commands, gh_args
 
 REPO = "cataclysmbn/Cataclysm-BN"
-PR = re.compile(r"(?:github\.com/cataclysmbn/Cataclysm-BN/pull/|cataclysmbn/Cataclysm-BN#)(\d+)", re.I)
 REBASE = re.compile(r"\brebase(?:[- ]and)?[- ]merg", re.I)
 ENABLE = ("mutation($id: ID!) "
           "{ enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: REBASE}) { clientMutationId } }")
@@ -38,10 +42,19 @@ def gh_json(*args):
         return None
 
 
-def numbers(command, output):
-    """Return the BN PR numbers in the output of a `gh pr create|ready` command, or [] for any other command."""
-    ran = any(argv[:2] in (["pr", "create"], ["pr", "ready"]) for argv in gh_args(command))
-    return list(dict.fromkeys(PR.findall(output))) if ran else []
+def triggered(command):
+    """Return True when `command` runs `gh pr create|ready|edit` or `git push`."""
+    if any(argv[:2] in (["pr", "create"], ["pr", "ready"], ["pr", "edit"]) for argv in gh_args(command)):
+        return True
+    for argv in commands(command):
+        if not argv or argv[0].rsplit("/", 1)[-1] != "git":
+            continue
+        rest = argv[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+        if rest[:1] == ["push"]:
+            return True
+    return False
 
 
 def fixes(prs, me):
@@ -56,26 +69,36 @@ def fixes(prs, me):
     return out
 
 
-def main():
-    data = json.load(sys.stdin)
-    response = data.get("tool_response")
-    output = response if isinstance(response, str) else json.dumps(response)
-    if not (found := numbers(str(data.get("tool_input", {}).get("command") or ""), output)):
-        return
-    me = (gh_json("api", "user") or {}).get("login")
-    prs = {n: gh_json("pr", "view", n, "-R", REPO, "--json", "id,author,state,isDraft,body,autoMergeRequest")
-           for n in found}
-    failed = {n: "`gh pr view` failed" for n, pr in prs.items() if pr is None}
-    failed |= {} if me else {n: "`gh api user` failed" for n in found}
-    for number, node in fixes(prs, me):
+def sweep():
+    """Set rebase auto-merge on every open BN PR of the user that needs it. Return {number: error}."""
+    if not (me := (gh_json("api", "user") or {}).get("login")):
+        return {"all": "`gh api user` failed"}
+    listed = gh_json("pr", "list", "-R", REPO, "--author", me, "--state", "open", "-L", "200",
+                     "--json", "number,id,author,state,isDraft,body,autoMergeRequest")
+    if listed is None:
+        return {"all": "`gh pr list` failed"}
+    failed = {}
+    for number, node in fixes({str(pr["number"]): pr for pr in listed}, me):
         if error := gh("api", "graphql", "-f", f"query={ENABLE}", "-f", f"id={node}")[1]:
             failed[number] = error
-    if failed:
-        rerun = json.dumps({"tool_input": {"command": "gh pr ready"}, "tool_response": " ".join(
-            f"{REPO}#{n}" for n in failed)})
-        print(json.dumps({"decision": "block", "reason": "Setting auto-merge failed: "
-                          + "; ".join(f"#{n} {e}" for n, e in failed.items())
-                          + f". Fix the cause, then run `echo '{rerun}' | python3 {__file__}`."}))
+    return failed
+
+
+def report(failed):
+    return "; ".join(f"#{n} {e}" for n, e in failed.items())
+
+
+def main():
+    if sys.argv[1:] == ["--sweep"]:
+        if failed := sweep():
+            sys.exit(f"Setting auto-merge failed: {report(failed)}")
+        return
+    data = json.load(sys.stdin)
+    if not triggered(str(data.get("tool_input", {}).get("command") or "")):
+        return
+    if failed := sweep():
+        print(json.dumps({"decision": "block", "reason": f"Setting auto-merge failed: {report(failed)}. "
+                          f"Fix the cause, then run `python3 {__file__} --sweep`."}))
 
 
 if __name__ == "__main__":

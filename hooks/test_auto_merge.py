@@ -1,9 +1,6 @@
 import unittest
 
-from auto_merge import fixes, numbers
-
-URL = "https://github.com/cataclysmbn/Cataclysm-BN/pull/11137\n"
-READY = "✓ Pull request cataclysmbn/Cataclysm-BN#11137 is marked as \"ready for review\""
+from auto_merge import fixes, triggered
 
 
 def pr(**fields):
@@ -12,12 +9,14 @@ def pr(**fields):
 
 
 class AutoMergeTest(unittest.TestCase):
-    def test_numbers_reads_bn_prs_from_create_and_ready_output_only(self):
-        self.assertEqual(numbers("gh pr create -R cataclysmbn/Cataclysm-BN --body-file b", URL + URL), ["11137"])
-        self.assertEqual(numbers("gh pr ready 11137", READY), ["11137"])
-        self.assertEqual(numbers("gh pr view 11137", URL), [])
-        self.assertEqual(numbers('rg -n "gh pr create" notes.md', URL), [])
-        self.assertEqual(numbers("gh pr create", "https://github.com/o/r/pull/5"), [])
+    def test_triggered_by_pr_create_ready_edit_and_git_push(self):
+        """#11179 was opened by another agent, then force-pushed: the push must also run the check."""
+        for command in ("gh pr create -R cataclysmbn/Cataclysm-BN --body-file b", "gh pr ready 11137",
+                        "gh pr edit 11179 --body-file b", "git push origin fix/x",
+                        "git -C /w/batch-4 push --force-with-lease=a:b origin a", "cd /w && git push"):
+            self.assertTrue(triggered(command), command)
+        for command in ("gh pr view 11137", 'rg -n "git push" notes.md', "git log push", "git status"):
+            self.assertFalse(triggered(command), command)
 
     def test_fixes_sets_rebase_only_when_body_asks_for_it(self):
         """#11137 asked "please rebase merge." and was squash-merged. A body without that request gets nothing."""
