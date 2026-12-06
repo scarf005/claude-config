@@ -9,8 +9,9 @@ Set auto-merge as the author before approval, so GitHub merges with the author's
 Modes:
 1. PostToolUse hook: after `gh pr create|ready|edit` or `git push`, check every open BN PR of the user.
    Print nothing on success. Block with each error and a rerun command on failure.
-2. `auto_merge.py --sweep`: the same check for the bn-pr-automerge.timer unit, which covers PRs that other agents
-   open or push. Exit 1 with each error on stderr on failure.
+2. `auto_merge.py --sweep`: the same check for other agents and git. Exit 1 with each error on stderr on failure.
+   Callers: agy (~/.gemini/config/hooks/claude_hook_bridge.py post-tool), pi (~/.config/pi/agent/extensions/
+   auto-merge.ts), and the BN repo pre-push hook (rebase-auto-merge in .git/prek-local.yaml).
 """
 import json
 import re
