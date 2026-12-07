@@ -290,6 +290,32 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNone(brief_problem(brief | {"prompt": "base main. Captures unavailable: the issue has no save."}))
         self.assertIsNotNone(brief_problem(brief | {"prompt": "base main. Captures unavailable."}))
 
+    def test_new_pr_brief_without_the_word_base_needs_captures(self):
+        """Denies a brief that says "Open PR from x to main" with no "base". PRs 11147 and 11149 opened without
+        captures from briefs like this."""
+        brief = {"subagent_type": "pr-writer",
+                 "prompt": "Repo o/r. Open PR from scarf005:fix/x (1 commit abc) to main. Symptom: dark room."}
+        self.assertIsNotNone(brief_problem(brief))
+
+    def test_new_pr_brief_naming_another_pr_needs_captures(self):
+        """Denies a brief that opens a PR and names another PR. The brief for PR 11164 named the cause, PR #8205,
+        and PR 11164 opened without captures."""
+        brief = {"subagent_type": "pr-writer",
+                 "prompt": "Open a pull request. Repo o/r, base main. Cause: PR #8205 changed hear_sound."}
+        self.assertIsNotNone(brief_problem(brief))
+
+    def test_captures_unavailable_needs_a_reason_outside_the_machine(self):
+        """Denies "captures unavailable" with a GPU, sandbox or systemd reason. PR 11201 opened with "captures
+        unavailable: no GPU for headless gamescope". Only the sandbox had no /dev/dri, and a later run outside the
+        sandbox captured the same scene. Allows "the issue has no save" and "test and refactor only"."""
+        base = "Repo o/r, base main, head x. "
+        for reason in ("no GPU for headless gamescope", "sandbox has no /dev/dri", "systemd-run cannot reach the bus"):
+            self.assertIn("outside the sandbox", brief_problem({"subagent_type": "pr-writer",
+                                                                "prompt": base + "captures unavailable: " + reason}))
+        for reason in ("the issue has no save.", "test and refactor only. Tests pass on CPU and GPU."):
+            self.assertIsNone(brief_problem({"subagent_type": "pr-writer",
+                                             "prompt": base + "captures unavailable: " + reason}), reason)
+
     def test_perf_brief_cannot_claim_no_visible_change(self):
         """PR 11057 "perf: make waiting faster" went out with "no player-visible change"; a faster wait is visible."""
         for prompt in ["PR #11057, base main, perf: make waiting faster. No player-visible change.",

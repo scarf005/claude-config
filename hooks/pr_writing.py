@@ -254,6 +254,16 @@ SPEED_CLAIM = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\bslow|\bdips?\b|
 CI_ONLY = re.compile(r"(?i)\b(?:ci|build)[- ]only\b")
 MEASURED_GAIN = re.compile(r"\b(\d+(?:\.\d+)?)x \(-\d+%\)")
 EXISTING_PR = re.compile(r"(?i)\bPR\s*#?\d+")
+# The briefs for PRs 11147 and 11149 said "Open PR from x to main" with no "base".
+# The brief for PR 11164 said "Open a pull request" and named PR #8205.
+# Treat both forms as a new PR.
+OPENS_PR = re.compile(r"(?i)\b(?:open|create)\b[^.\n]{0,20}?\b(?:pull request|PR)\b(?!\s*#?\d)")
+# PR 11201 gave "no GPU" as the reason. Run the capture outside the sandbox or ask the user instead.
+MACHINE_REASON = re.compile(r"(?i)\bcaptures unavailable:[^\n.;]*?(?:\bgpu\b|sandbox|/dev/dri|systemd|gamescope|vulkan)")
+MACHINE_CAPTURES = (
+    "Use `captures unavailable` only when you cannot set up the scene (no save, no reliable repro). For a GPU, "
+    "sandbox or systemd problem, run the capture outside the sandbox (`gui-capture`) or ask the user."
+)
 NOTES_FILE = re.compile(r"(?:^|\s)/\S+\.(?:md|txt)\b")
 DICTATED = re.compile(r"(?i)\badd\s+(?:one\s+|a\s+|an\s+)?(?:short\s+)?(?:line|sentence|note|paragraph)\b")
 NO_CAPTURES = (
@@ -265,9 +275,13 @@ NO_CAPTURES = (
 
 def lacks_captures(tool_input):
     prompt = tool_input.get("prompt", "")
-    return (tool_input.get("subagent_type") == WRITER and bool(re.search(r"\bbase\b", prompt))
+    return (tool_input.get("subagent_type") == WRITER
             and not ASCIINEMA.search(prompt) and not (WEBP.search(prompt) and re.search(r"(?i)\btiles\b", prompt))
             and NO_VISIBLE_CHANGE not in prompt.lower() and not CAPTURES_UNAVAILABLE.search(prompt))
+
+
+def opens_pr(prompt):
+    return bool(OPENS_PR.search(prompt) or (re.search(r"\bbase\b", prompt) and not EXISTING_PR.search(prompt)))
 
 
 def brief_warning(tool_input):
@@ -282,8 +296,10 @@ def brief_problem(tool_input):
         return None
     if tool_input.get("model", "opus") != "opus":
         return f"Run `{WRITER}` on its own model: leave out `model` (or pass `opus`)."
-    if lacks_captures(tool_input) and not EXISTING_PR.search(prompt):
+    if lacks_captures(tool_input) and opens_pr(prompt):
         return NO_CAPTURES
+    if MACHINE_REASON.search(prompt):
+        return MACHINE_CAPTURES
     if (not EXISTING_PR.search(prompt) and SPEED_CLAIM.search(prompt)
             and not any(float(m.group(1)) > 1 for m in MEASURED_GAIN.finditer(prompt))):
         return ("A brief that names a slowdown or a speed gain needs the measured speedup in the brief, like "
