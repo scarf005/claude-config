@@ -30,6 +30,40 @@ STILL_RUNNING = re.compile(
 )
 # Skip inline code, code blocks and double-quoted text. A reply quotes example phrases there.
 CODE = re.compile(r"```.*?(?:```|$)|`[^`\n]*`|(?<!\w)\"[^\"\n]*\"|“[^”\n]*”", re.S)
+CI_WATCH_CMD = re.compile(r"\bgh\s+(?:pr\s+checks|run\s+watch)\b")
+TASK_NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
+
+
+def has_pending_background_job(data):
+    """True when a non-CI-watch background Bash job in the transcript has no task-notification yet."""
+    pending = set()
+    with open(data["transcript_path"], encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                continue
+            msg = obj.get("message")
+            if not isinstance(msg, dict):
+                continue
+            content = msg.get("content")
+            if not isinstance(content, list):
+                continue
+            if obj.get("type") == "assistant":
+                for c in content:
+                    if not isinstance(c, dict) or c.get("type") != "tool_use" or c.get("name") != "Bash":
+                        continue
+                    inp = c.get("input") or {}
+                    cmd = inp.get("command", "")
+                    if inp.get("run_in_background") and not CI_WATCH_CMD.search(cmd) and c.get("id"):
+                        pending.add(c["id"])
+            elif obj.get("type") == "user":
+                for c in content:
+                    if isinstance(c, dict) and c.get("type") == "text":
+                        for tid in TASK_NOTIF_ID.findall(c.get("text", "")):
+                            pending.discard(tid)
+    return bool(pending)
 
 
 def main():
@@ -39,7 +73,8 @@ def main():
             return
         cleaned = [CODE.sub("", text) for text in final_texts(data)]
         deferred = any(DEFERRAL.search(text) for text in cleaned)
-        premature = any(CONFIRMED_CLAIM.search(text) and STILL_RUNNING.search(text) for text in cleaned)
+        has_claim = any(CONFIRMED_CLAIM.search(text) for text in cleaned)
+        premature = has_claim and (any(STILL_RUNNING.search(text) for text in cleaned) or has_pending_background_job(data))
     except (ValueError, AttributeError, TypeError, OSError):
         return
     if premature:

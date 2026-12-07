@@ -97,6 +97,48 @@ class DeferredWorkTest(unittest.TestCase):
     def test_status_only_reply_while_running_passes(self):
         self.assertIsNone(run_hook("진행 상황입니다. bisect와 red-green 유닛이 돌고 있습니다. 결과가 나오면 보고하겠습니다."))
 
+    def test_confirmed_cause_with_pending_background_job_in_transcript_is_blocked(self):
+        # Even if the reply omits "still running", a pending background test/build job in the transcript blocks it.
+        entries = [
+            {"type": "user", "message": {"content": "cause of 11193?"}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_bg1", "name": "Bash",
+                 "input": {"command": "systemd-run --user --unit=bisect ./bisect.sh", "run_in_background": True}},
+            ]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_bg1", "content": "started"}]}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "**원인 (HEAD에서 재현 확인)** #9566이 원인입니다."}]}},
+        ]
+        raw = "".join(json.dumps(e) + "\n" for e in entries)
+        self.assertEqual(run_hook("", raw=raw), "block")
+
+    def test_confirmed_cause_after_background_job_completed_passes(self):
+        entries = [
+            {"type": "user", "message": {"content": "cause of 11193?"}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_bg1", "name": "Bash",
+                 "input": {"command": "systemd-run --user --unit=bisect ./bisect.sh", "run_in_background": True}},
+            ]}},
+            {"type": "user", "message": {"content": [
+                {"type": "text", "text": "<task-notification><tool-use-id>toolu_bg1</tool-use-id><status>completed</status></task-notification>"},
+            ]}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "원인 확인했습니다. #9566 전후 테스트 결과입니다."}]}},
+        ]
+        raw = "".join(json.dumps(e) + "\n" for e in entries)
+        self.assertIsNone(run_hook("", raw=raw))
+
+    def test_confirmed_cause_with_ci_watch_background_job_passes(self):
+        entries = [
+            {"type": "user", "message": {"content": "open PR"}},
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_ci1", "name": "Bash",
+                 "input": {"command": "gh pr checks 11198 --watch", "run_in_background": True}},
+            ]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_ci1", "content": "watching"}]}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "PR 열었습니다. 원인 확인 및 테스트 통과했습니다."}]}},
+        ]
+        raw = "".join(json.dumps(e) + "\n" for e in entries)
+        self.assertIsNone(run_hook("", raw=raw))
+
 
 if __name__ == "__main__":
     unittest.main()
