@@ -159,7 +159,17 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/capture_timeout.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/cast_upload.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/cmake_preset.py\"",
             "timeout": 5
           },
           {
@@ -170,6 +180,11 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/local_bench.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/null_sink.py\"",
             "timeout": 5
           },
           {
@@ -190,6 +205,11 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/amend_author.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/commit_gate.py\"",
             "timeout": 5
           },
           {
