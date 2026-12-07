@@ -1,4 +1,6 @@
+import getpass
 import json
+import socket
 import subprocess
 import sys
 import tempfile
@@ -67,6 +69,30 @@ class CastUploadTest(unittest.TestCase):
         write_cast(self.dir / "a.cast", HEADER)
         self.assertIsNone(run_hook(f"{UPLOAD} \\\n  a.cast", self.dir))
         self.assertIsNone(run_hook("asciinema upload \\\n  --server-url https://asciinema.org a.cast", self.dir))
+
+    def test_upload_of_cast_with_personal_data_is_denied(self):
+        # Each cast holds one kind of personal data in its output, so each upload is denied.
+        login, host = getpass.getuser(), socket.gethostname()
+        for output in ("mail me at jane.doe@example.com", f"{login}@{host}:~$ ls", f"\x1b]0;{login}@{host}\x07",
+                       "cache /run/user/1000/bus", "home /Users/jane/repo", "ghp_" + "a1" * 18,
+                       "key AKIA" + "A1" * 8, "github_pat_" + "x" * 30):
+            write_cast(self.dir / "a.cast", HEADER, output=output)
+            self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny", output)
+
+    def test_upload_of_cast_with_json_escaped_home_path_is_denied(self):
+        # JSON may write "/" as "\/"; the hook reads the decoded text, so /home/jane is still found.
+        (self.dir / "a.cast").write_text(json.dumps(HEADER) + '\n[0.1, "o", "cwd \\/home\\/jane"]\n')
+        self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny")
+
+    def test_upload_of_cast_with_recorded_keystrokes_is_denied(self):
+        # An "i" event holds what was typed, such as a password, so the upload is denied.
+        (self.dir / "a.cast").write_text(json.dumps(HEADER) + '\n[0.1, "i", "hunter2"]\n')
+        self.assertEqual(run_hook(f"{UPLOAD} a.cast", self.dir), "deny")
+
+    def test_upload_of_game_text_with_login_name_as_a_word_passes(self):
+        # A login name such as "scarf" is also an item name; only user@host and paths count, so this passes.
+        write_cast(self.dir / "a.cast", HEADER, output=f"You put on the {getpass.getuser()}. Turn 3 @ 12:00")
+        self.assertIsNone(run_hook(f"{UPLOAD} a.cast", self.dir))
 
     def test_upload_with_server_option_first_still_reads_the_cast(self):
         write_cast(self.dir / "a.cast", HEADER, output="see /tmp/claude-1000/x/debug.log")

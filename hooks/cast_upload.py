@@ -21,6 +21,40 @@ SHELLS = {"bash", "sh", "zsh", "fish"}
 ASSIGNMENT = re.compile(r"^\w+=")
 LOCAL_PATH = re.compile(r"/home/|/tmp/claude")
 SERVER = "--server-url https://asciinema.org </dev/null"
+# Personal data that may show in a recording, by kind. The values are never echoed back.
+PERSONAL = {
+    "an email address": r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}",
+    "a user or runtime path": r"/run/user/|/var/home/|/Users/|[A-Za-z]:\\Users\\",
+    "an access token": r"gh[pousr]_\w{30,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}",
+}
+
+
+def identity_pattern():
+    """Match this machine's `login@host` and `/login` paths. A bare login word passes: "scarf" is also an item."""
+    import getpass
+    import socket
+
+    login, host = re.escape(getpass.getuser()), re.escape(socket.gethostname())
+    return rf"\b{login}@|@{host}\b|/{login}\b"
+
+
+def personal_data(text):
+    """Name the kind of personal data in a cast, decoding its JSON lines first, or return None."""
+    decoded = []
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            decoded.append(line)
+            continue
+        if isinstance(entry, list) and len(entry) == 3 and entry[1] == "i":
+            return "recorded keystrokes (input events)"
+        decoded.append(json.dumps(entry, ensure_ascii=False) if isinstance(entry, dict) else str(entry[-1]))
+    body = "\n".join(decoded)
+    if LOCAL_PATH.search(body):
+        return "a local path (/home/ or /tmp/claude)"
+    kinds = {**PERSONAL, "this machine's login or host name": identity_pattern()}
+    return next((kind for kind, pattern in kinds.items() if re.search(pattern, body)), None)
 
 
 def closing(text, i, opener, closer):
@@ -200,11 +234,12 @@ def violation(command, cwd):
             return f"Cannot read {path}. Pass an absolute cast path so its contents can be checked."
         except UnicodeDecodeError:
             continue
-        if '"command"' in text.partition("\n")[0] or LOCAL_PATH.search(text):
+        found = "a recorded command" if '"command"' in text.partition("\n")[0] else personal_data(text)
+        if found:
             return (
-                f"{path} holds local paths (recorded command or /home/, /tmp/claude in the output). Upload a "
-                "cleaned copy: `term-capture.py clean <cast> <out.cast> --title T --start S --end E` (same window "
-                "as `render`), then replace paths the game printed on screen with same-length text."
+                f"{path} holds {found}. Upload a cleaned copy: `term-capture.py clean <cast> <out.cast> --title T "
+                "--start S --end E` (same window as `render`), then replace what the game printed on screen with "
+                "same-length text."
             )
     return None
 
