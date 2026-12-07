@@ -78,6 +78,25 @@ class DeferredWorkTest(unittest.TestCase):
     def test_second_stop_after_a_block_passes(self):
         self.assertIsNone(run_hook("남은 일: 선생님 승인 대기", active=True))
 
+    def test_honest_unverified_disclosure_passes(self):
+        # Admitting something was not tested yet must pass; blocking it incentivizes false "verified" claims.
+        for reply in ("아직 직접 확인하지는 않았습니다 (unverified).",
+                      "수정 전 동작은 아직 테스트하지 않았어요.",
+                      "HEAD 재현은 아직 재현하지 않았습니다.",
+                      "I have not reproduced this on the prior commit yet (unverified)."):
+            self.assertIsNone(run_hook(reply), reply)
+
+    def test_confirmed_cause_claim_while_check_still_running_is_blocked(self):
+        for reply in (
+            "**원인 (HEAD에서 재현 확인)**\n#9566이 원인입니다.\n**돌고 있는 작업**\n1. bisect를 돌립니다.",
+            "원인 확인했습니다. 테스트로 확인하고 있습니다.",
+            "Root cause confirmed (caused by #9566). Waiting for bisect to finish.",
+        ):
+            self.assertEqual(run_hook(reply), "block", reply)
+
+    def test_status_only_reply_while_running_passes(self):
+        self.assertIsNone(run_hook("진행 상황입니다. bisect와 red-green 유닛이 돌고 있습니다. 결과가 나오면 보고하겠습니다."))
+
 
 if __name__ == "__main__":
     unittest.main()
