@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-model adversarial falsifier: run Gemini 4 Neon via `agy -p` in a clean read-only session to disprove a claim.
+"""Cross-model adversarial falsifier: run Gemini 4 Neon via `agy -p` (Claude Opus 5.5 high when the agy quota is used up) in a clean read-only session to disprove a claim.
 
 Exit codes:
   0  verified (survived falsification)
@@ -15,6 +15,10 @@ import sys
 
 DEFAULT_MODEL = "gemini-4-neon-high"
 MEDIUM_MODEL = "gemini-4-neon-medium"
+# Fallback when the agy quota is used up.
+CLAUDE_MODEL = "claude-opus-5-5"
+CLAUDE_EFFORT = "high"
+READ_ONLY_TOOLS = ["Read", "Bash(rg:*)", "Bash(fd:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git blame:*)"]
 
 SCHEMA = {
     "type": "object",
@@ -84,6 +88,21 @@ def extract_result(stdout):
     return None
 
 
+def claude_cmd(prompt):
+    return [
+        "claude", "-p", prompt,
+        "--model", CLAUDE_MODEL,
+        "--effort", CLAUDE_EFFORT,
+        "--tools", "Read,Bash",
+        "--allowedTools", *READ_ONLY_TOOLS,
+        "--permission-mode", "dontAsk",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--output-format", "json",
+        "--json-schema", json.dumps(SCHEMA),
+    ]
+
+
 def format_report(result):
     lines = [f"VERDICT: {result['verdict'].upper()}", f"Summary: {result['summary']}"]
     for label, key in (("Counter-evidence", "counter_evidence"), ("Gaps", "gaps"), ("Checked", "checked_locations")):
@@ -125,6 +144,9 @@ def main():
         "-p", prompt,
     ]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0 and "RESOURCE_EXHAUSTED" in proc.stderr + proc.stdout:
+        print(f"falsify-claim: agy quota exhausted, using {CLAUDE_MODEL} ({CLAUDE_EFFORT})", file=sys.stderr)
+        proc = subprocess.run(claude_cmd(prompt), cwd=repo, capture_output=True, text=True, timeout=args.timeout * 4)
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr or proc.stdout or f"agy exited with {proc.returncode}\n")
         sys.exit(1)
