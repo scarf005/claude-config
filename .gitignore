@@ -49,3 +49,5 @@
 !bin/falsify-claim
 !hooks/options_struct_scan.py
 !hooks/test_options_struct_scan.py
+!hooks/zellij_resurrect.py
+!hooks/test_zellij_resurrect.py

@@ -286,6 +286,11 @@
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/post_compact_restore.py\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/zellij_resurrect.py\" claude",
+            "timeout": 10
           }
         ]
       }
