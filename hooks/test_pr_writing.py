@@ -331,6 +331,12 @@ class PrWritingTest(unittest.TestCase):
         self.assertIsNotNone(brief_problem(brief))
         self.assertIsNone(brief_problem(brief | {"prompt": brief["prompt"] + " Tiles build."}))
 
+    def test_webp_before_after_pair_counts_as_captures(self):
+        """The user opened the batch 9 PR with curses captures as -before.webp and -after.webp pairs only."""
+        brief = {"subagent_type": "pr-writer", "prompt": "base main. #1 https://x/a-before.webp https://x/a-after.webp"}
+        self.assertIsNone(brief_problem(brief))
+        self.assertIsNotNone(brief_problem(brief | {"prompt": "base main. #1 https://x/a-after.webp"}))
+
     def test_new_pr_brief_with_slowdown_report_needs_measured_speedup(self):
         """PR 11085 went out as a fix for a reported slowdown with a 0.92x bench in the brief; it made skip
         windows 0.68x as fast. A brief that names a slowdown or speed needs a measured gain like 1.20x (-17%)."""
