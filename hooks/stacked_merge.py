@@ -30,15 +30,23 @@ def dependents(pr, repo):
     return gh("pr", "list", *flag, "--base", head[0], "--state", "open", "--json", "number", "-q", ".[].number")
 
 
-def violation(command, lookup=dependents):
+def in_stack(pr, repo):
+    return bool(gh("api", f"repos/{repo or '{owner}/{repo}'}/pulls/{pr}", "--jq", ".stack.number // empty"))
+
+
+def violation(command, lookup=dependents, stacked=in_stack):
     for part in re.split(r"&&|\|\||;|\|", command):
         m = MERGE.search(part)
-        if not m:
+        if not m or re.search(r"(?<!\S)--disable-auto(?!\S)", m.group(1)):
             continue
         args = VALUED.sub(" ", m.group(1))
         pr = NUMBER.search(args)
         repo = REPO.search(m.group(1))
-        if pr and (found := lookup(pr.group(1), repo and repo.group(1))):
+        repo = repo and repo.group(1)
+        if pr and (found := lookup(pr.group(1), repo)):
+            # `gh stack merge` has no --admin: an admin merge of a linked PR goes through `gh pr merge --admin`.
+            if re.search(r"(?<!\S)--admin(?!\S)", args) and stacked(pr.group(1), repo):
+                continue
             return pr.group(1), found
     return None
 
@@ -56,7 +64,7 @@ def main():
         "permissionDecision": "deny",
         "permissionDecisionReason": f"Open PRs {', '.join('#' + n for n in found)} use PR #{pr}'s branch as base. "
                                     "Link them with `gh stack link`, check `gh stack view`, "
-                                    "then merge with `gh stack merge`.",
+                                    "then merge with `gh stack merge` (`gh pr merge --admin` once linked).",
     }}))
 
 
