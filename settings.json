@@ -203,6 +203,11 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$HOME/.config/claude/hooks/gh_prose_rewrite.py\"",
+            "timeout": 720
+          },
+          {
+            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/force_push.py\"",
             "timeout": 5
           },
