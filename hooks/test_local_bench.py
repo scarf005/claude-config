@@ -25,6 +25,16 @@ class LocalBenchTest(unittest.TestCase):
         self.assertIsNotNone(violation("hyperfine 'cmake --build build'"))
         self.assertIsNotNone(violation("perf record -g ./cata_test-tiles -w NoTests '[map]'"))
 
+    def test_looking_up_or_installing_a_bench_tool_is_allowed(self):
+        """`which hyperfine` was denied in the dprint-plugin-bn-json session although it runs no benchmark."""
+        self.assertIsNone(violation("which hyperfine"))
+        self.assertIsNone(violation("command -v hyperfine perf"))
+        self.assertIsNone(violation("type hyperfine && man perf"))
+        self.assertIsNone(violation("cargo install hyperfine"))
+        self.assertIsNone(violation("sudo dnf install -y hyperfine perf"))
+        self.assertIsNotNone(violation("which hyperfine && hyperfine 'sleep 1'"))
+        self.assertIsNotNone(violation("command hyperfine 'sleep 1'"))
+
     def test_script_with_a_profile_run_is_denied(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "floor.sh"
