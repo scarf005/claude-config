@@ -51,3 +51,5 @@
 !hooks/test_options_struct_scan.py
 !hooks/zellij_resurrect.py
 !hooks/test_zellij_resurrect.py
+!hooks/work_queue.py
+!hooks/test_work_queue.py
