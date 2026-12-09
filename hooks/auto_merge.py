@@ -5,6 +5,7 @@ On 2026-12-03 PR #11137 asked "please rebase merge." in its body, and a maintain
 On 2026-12-06 #11179 was squash-merged the same way: another agent opened it, so the `gh pr create` hook never ran.
 Set auto-merge as the author before approval, so GitHub merges with the author's method. Skip draft PRs. Call the
 `enablePullRequestAutoMerge` mutation, because `gh pr merge --auto` merges an already mergeable PR at once.
+Skip stacked PRs off main: GitHub refuses auto-merge into an unprotected stack base once the PR is mergeable.
 
 Modes:
 1. PostToolUse hook: after `gh pr create|ready|edit` or `git push`, check every open BN PR of the user.
@@ -59,11 +60,12 @@ def triggered(command):
 
 
 def fixes(prs, me):
-    """Return (number, node id) for each ready PR of `me` in `prs` ({number: `gh pr view` JSON or None}) whose
-    body asks for a rebase merge and that has no rebase auto-merge. Skip None entries."""
+    """Return (number, node id) for each ready PR of `me` into main in `prs` ({number: `gh pr view` JSON or None})
+    whose body asks for a rebase merge and that has no rebase auto-merge. Skip None entries."""
     out = []
     for number, pr in prs.items():
-        if not pr or pr["state"] != "OPEN" or pr["isDraft"] or pr["author"]["login"] != me:
+        if not pr or pr["state"] != "OPEN" or pr["isDraft"] or pr["author"]["login"] != me \
+                or pr["baseRefName"] != "main":
             continue
         if REBASE.search(pr["body"] or "") and (pr["autoMergeRequest"] or {}).get("mergeMethod") != "REBASE":
             out.append((number, pr["id"]))
@@ -75,7 +77,7 @@ def sweep():
     if not (me := (gh_json("api", "user") or {}).get("login")):
         return {"all": "`gh api user` failed"}
     listed = gh_json("pr", "list", "-R", REPO, "--author", me, "--state", "open", "-L", "200",
-                     "--json", "number,id,author,state,isDraft,body,autoMergeRequest")
+                     "--json", "number,id,author,state,isDraft,body,baseRefName,autoMergeRequest")
     if listed is None:
         return {"all": "`gh pr list` failed"}
     failed = {}

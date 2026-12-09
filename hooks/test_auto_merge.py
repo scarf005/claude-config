@@ -5,7 +5,7 @@ from auto_merge import fixes, triggered
 
 def pr(**fields):
     return {"id": "PR_1", "author": {"login": "me"}, "state": "OPEN", "isDraft": False, "body": "",
-            "autoMergeRequest": None} | fields
+            "baseRefName": "main", "autoMergeRequest": None} | fields
 
 
 class AutoMergeTest(unittest.TestCase):
@@ -33,6 +33,11 @@ class AutoMergeTest(unittest.TestCase):
         prs = {"1": pr(body=body, isDraft=True), "2": pr(body=body, author={"login": "other"}),
                "3": pr(body=body, state="MERGED"), "4": None}
         self.assertEqual(fixes(prs, "me"), [])
+
+    def test_fixes_skips_stacked_prs_off_main(self):
+        """#11238 asked for a rebase merge into stack base fix/b9-items, an unprotected branch: GitHub refused
+        auto-merge with "Pull request is in clean status" and the hook blocked every push."""
+        self.assertEqual(fixes({"11238": pr(body="please rebase merge.", baseRefName="fix/b9-items")}, "me"), [])
 
 
 if __name__ == "__main__":
