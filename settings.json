@@ -64,7 +64,6 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "fable",
   "skillOverrides": {
     "grill-me": "off",
     "ffmpeg": "off",
