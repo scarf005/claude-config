@@ -88,6 +88,69 @@ class SuiteLockTest(unittest.TestCase):
             self.assertIsNone(violation(f"{SUITE_UNIT} {script}"))
 
 
+class CiRedirectTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        Path(self.tmp, ".github/workflows").mkdir(parents=True)
+        Path(self.tmp, ".github/workflows/matrix.yml").write_text("on: workflow_dispatch\n")
+        answers = {"rev-parse": self.tmp, "remote": "git@github.com:o/r.git", "branch": "fix/1/x"}
+        for name, value in (("git", lambda cwd, *args: answers[args[0]]),
+                            ("LABELS", Path(self.tmp, "labels")),
+                            ("build_seconds", lambda labels: [300, 400, 500] if labels else [])):
+            patcher = mock.patch.object(work_queue, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def jobs(self, held, queued):
+        return mock.patch.object(work_queue, "lock_jobs", lambda: {"held": held, "labels": ["a-1"], "queued": queued})
+
+    def test_redirects_to_ci_when_wait_reaches_limit(self):
+        # Median 400 s: 300 s left for the holder and 400 s for the queued job.
+        with self.jobs(100, 1):
+            reason = violation(f"cd {self.tmp} && {BUILD_UNIT}x cmake --build out/build/linux-full")
+        self.assertIn("gh workflow run matrix.yml -R o/r --ref fix/1/x", reason)
+        self.assertEqual(Path(self.tmp, "labels").read_text(), "bx\na-1\n")
+
+    def test_allows_build_when_wait_is_short(self):
+        for held, queued in ((100, 0), (None, 1), (700, 1)):
+            with self.jobs(held, queued):
+                self.assertIsNone(work_queue.ci_redirect(self.tmp, []), (held, queued))
+
+    def test_allows_local_build_on_request(self):
+        with self.jobs(0, 3):
+            self.assertIsNone(violation(f"cd {self.tmp} && BN_LOCAL_BUILD=1 {BUILD_UNIT} cmake --build out"))
+
+    def test_needs_ci_workflow_and_past_builds(self):
+        with self.jobs(0, 3):
+            with mock.patch.object(work_queue, "build_seconds", lambda labels: []):
+                self.assertIsNone(work_queue.ci_redirect(self.tmp, []))
+            Path(self.tmp, ".github/workflows/matrix.yml").unlink()
+            self.assertIsNone(work_queue.ci_redirect(self.tmp, []))
+
+    def test_reads_systemd_time_span(self):
+        self.assertAlmostEqual(work_queue.seconds("6min 13.911s"), 373.911)
+        self.assertAlmostEqual(work_queue.seconds("1h 2min"), 3720)
+        self.assertAlmostEqual(work_queue.seconds("500ms"), 0.5)
+
+    def test_finds_holder_and_queued_flock(self):
+        lock = Path(self.tmp, "bn-build.lock")
+        # flock runs sh only after it takes the lock, so the first line means the lock is held.
+        holder = subprocess.Popen(["flock", lock, "sh", "-c", "echo held; exec sleep 30"], stdout=subprocess.PIPE)
+        holder.stdout.readline()
+        waiter = subprocess.Popen(["flock", lock, "systemd-run", "--unit=q-1", "true"])
+        try:
+            jobs = work_queue.lock_jobs()
+        finally:
+            holder.stdout.close()
+            for process in (waiter, holder):
+                process.kill()
+                process.wait()
+        self.assertIsNotNone(jobs["held"])
+        self.assertGreaterEqual(jobs["queued"], 1)
+        self.assertIn("q-1", jobs["labels"])
+
+
 class RunningTestTest(unittest.TestCase):
     def test_denies_build_while_test_binary_of_build_dir_runs(self):
         with mock.patch.object(work_queue, "running_test", lambda d: 4242 if d == "/w/out/build/linux-full" else None):

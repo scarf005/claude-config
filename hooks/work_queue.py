@@ -6,10 +6,16 @@ before tests. Deny a full cata_test suite that is not a systemd-run unit under `
 the build slice: one suite runs at a time, and builds do not wait behind it. Deny a build while a test binary of
 the same build dir runs, because the result of that run would describe an older binary than the one on disk.
 Checks the command, `-c` strings, and each script that a command runs.
+
+Deny a build under `bn-build.lock` when the lock wait is 10 min or more and the repo has a CI workflow that runs the
+tests. To estimate the wait, take the median time of past build units for each queued job and for the job that holds
+the lock, less the time that job has run. Read build times from the user journal by the unit labels this hook saw.
 """
 import json
 import os
 import re
+import statistics
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +42,16 @@ VALUE_OPTIONS = {"-o", "--out", "-r", "--reporter", "-n", "--name", "-x", "--abo
                  "--wait-for-keypress", "--shard-count", "--shard-index"}
 UNIT = ("systemd-run --user --quiet --wait --collect --slice={slice} --unit=<label> -p RuntimeMaxSec=<limit> "
         "-p MemoryMax=<limit> -p MemorySwapMax=0 -p StandardOutput=append:<log> -p StandardError=append:<log> <script>")
+BUILD_LOCK = re.compile(r"\bflock\b[^\n]*bn-build\.lock")
+LABEL = re.compile(r"--unit[= ]([\w.@:-]+)")
+LOCAL_BUILD = "BN_LOCAL_BUILD=1"
+MAX_WAIT = 600
+CI_WORKFLOW = ".github/workflows/matrix.yml"
+LABELS = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "claude/bn-build-units"
+# systemd logs this message id with "<unit>: Consumed ... over <time> wall clock time" when a unit stops.
+UNIT_RESOURCES = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0"
+WALL = re.compile(r"over (.+?) wall clock time")
+TIME_UNITS = {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "d": 86400}
 
 
 def argvs(text):
@@ -127,6 +143,86 @@ def running_test(build_dir):
     return None
 
 
+def git(cwd, *args):
+    """Stripped stdout of a git command in `cwd`, else None."""
+    try:
+        out = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() or None
+
+
+def lock_jobs():
+    """Jobs under bn-build.lock: seconds the holder has run (None when free), their unit labels, queued count."""
+    jobs = {"held": None, "labels": [], "queued": 0}
+    uptime = float(Path("/proc/uptime").read_text().split()[0])
+    for proc in Path("/proc").iterdir():
+        try:
+            if not proc.name.isdigit() or (proc / "comm").read_text().strip() != "flock":
+                continue
+            argv = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            if not any("bn-build.lock" in arg for arg in argv):
+                continue
+            jobs["labels"] += LABEL.findall(" ".join(argv))
+            # flock starts its command only after it holds the lock, so a flock with a child holds it.
+            if children := (proc / "task" / proc.name / "children").read_text().split():
+                stat = Path("/proc", children[0], "stat").read_text().rpartition(")")[2].split()
+                jobs["held"] = uptime - int(stat[19]) / os.sysconf("SC_CLK_TCK")
+            else:
+                jobs["queued"] += 1
+        except (OSError, IndexError, ValueError):
+            continue
+    return jobs
+
+
+def remember(labels):
+    """The last 50 build unit labels with `labels` added, kept in a state file."""
+    known = LABELS.read_text().split() if LABELS.is_file() else []
+    known = list(dict.fromkeys(known + labels))[-50:]
+    LABELS.parent.mkdir(parents=True, exist_ok=True)
+    LABELS.write_text("".join(f"{label}\n" for label in known))
+    return known
+
+
+def seconds(text):
+    """Seconds in a systemd time span such as `6min 13.911s`."""
+    return sum(float(n) * TIME_UNITS[unit] for n, unit in re.findall(r"([\d.]+)(ms|min|s|h|d)\b", text))
+
+
+def build_seconds(labels):
+    """Wall clock seconds of the stopped units with these labels, from the user journal."""
+    units = [f"USER_UNIT={label.removesuffix('.service')}.service" for label in labels]
+    try:
+        out = subprocess.run(["journalctl", "--user", "--no-pager", "-o", "cat", "--since", "-30d", UNIT_RESOURCES,
+                              *units], capture_output=True, text=True, timeout=3).stdout if units else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [seconds(span) for span in WALL.findall(out)]
+
+
+def ci_redirect(cwd, labels):
+    """Reason to test in CI when the build lock stays busy for MAX_WAIT or more, else None."""
+    root = git(cwd, "rev-parse", "--show-toplevel")
+    if not root or not Path(root, CI_WORKFLOW).is_file():
+        return None
+    jobs = lock_jobs()
+    samples = build_seconds(remember(labels + jobs["labels"]))
+    if not samples:
+        return None
+    typical = statistics.median(samples)
+    wait = (0 if jobs["held"] is None else max(typical - jobs["held"], 0)) + typical * jobs["queued"]
+    if wait < MAX_WAIT:
+        return None
+    repo = re.sub(r"^.*github\.com[:/]|\.git$", "", git(cwd, "remote", "get-url", "origin") or "<owner/repo>")
+    branch = git(cwd, "branch", "--show-current") or "<branch>"
+    held = "free" if jobs["held"] is None else f"held for {jobs['held'] / 60:.0f} min"
+    return (f"The wait for bn-build.lock is about {wait / 60:.0f} min: the lock is {held}, {jobs['queued']} jobs "
+            f"wait, and a build takes {typical / 60:.1f} min (median of {len(samples)}). Test in CI: commit, run "
+            f"`git push origin HEAD` and `gh workflow run {Path(CI_WORKFLOW).name} -R {repo} --ref {branch}`, then run "
+            f"`gh run watch <id> --exit-status` in the background. To build here anyway, for example for captures, "
+            f"put `{LOCAL_BUILD}` before the command.")
+
+
 def violation(command):
     command = command.replace("\\\n", " ")
     texts = [command, *(text.replace("\\\n", " ") for text in map(script, argvs(command)) if text)]
@@ -141,6 +237,9 @@ def violation(command):
             if built is not None and not in_build_slice:
                 return ("Run a build as a unit in the build slice: `flock $XDG_RUNTIME_DIR/bn-build.lock "
                         f"{UNIT.format(slice='bnwork-build.slice')}` (offending line: {line}).")
+            if built is not None and LOCAL_BUILD not in command and any(map(BUILD_LOCK.search, texts)):
+                if reason := ci_redirect(cwd, LABEL.findall(command)):
+                    return reason
             if pid := next(filter(None, map(running_test, built or [])), None):
                 return (f"PID {pid} runs a test binary of this build dir. After a build its result describes an "
                         f"older binary. Wait for that run, or stop it if you started it (offending line: {line}).")
