@@ -39,6 +39,12 @@ class AutoMergeTest(unittest.TestCase):
         auto-merge with "Pull request is in clean status" and the hook blocked every push."""
         self.assertEqual(fixes({"11238": pr(body="please rebase merge.", baseRefName="fix/b9-items")}, "me"), [])
 
+    def test_fixes_skips_prs_in_a_github_stack(self):
+        """After #11235 merged, #11238 had base main and stayed in GitHub stack #11253. GitHub refused auto-merge
+        with "Auto-merge is not supported for stacked pull requests" and the pre-push hook blocked the rebase push."""
+        prs = {"11238": pr(body="please rebase merge."), "11240": pr(body="please rebase merge.")}
+        self.assertEqual(fixes(prs, "me", stacked=lambda n: n == "11238"), [("11240", "PR_1")])
+
 
 if __name__ == "__main__":
     unittest.main()

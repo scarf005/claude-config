@@ -6,6 +6,7 @@ On 2026-12-06 #11179 was squash-merged the same way: another agent opened it, so
 Set auto-merge as the author before approval, so GitHub merges with the author's method. Skip draft PRs. Call the
 `enablePullRequestAutoMerge` mutation, because `gh pr merge --auto` merges an already mergeable PR at once.
 Skip stacked PRs off main: GitHub refuses auto-merge into an unprotected stack base once the PR is mergeable.
+Skip PRs in a GitHub stack (`gh stack link`): GitHub refuses auto-merge for them.
 
 Modes:
 1. PostToolUse hook: after `gh pr create|ready|edit` or `git push`, check every open BN PR of the user.
@@ -59,15 +60,20 @@ def triggered(command):
     return False
 
 
-def fixes(prs, me):
+def in_stack(number):
+    return bool(gh("api", f"repos/{REPO}/pulls/{number}", "--jq", ".stack.number // empty")[0].strip())
+
+
+def fixes(prs, me, stacked=lambda number: False):
     """Return (number, node id) for each ready PR of `me` into main in `prs` ({number: `gh pr view` JSON or None})
-    whose body asks for a rebase merge and that has no rebase auto-merge. Skip None entries."""
+    whose body asks for a rebase merge, that has no rebase auto-merge and is in no GitHub stack. Skip None entries."""
     out = []
     for number, pr in prs.items():
         if not pr or pr["state"] != "OPEN" or pr["isDraft"] or pr["author"]["login"] != me \
                 or pr["baseRefName"] != "main":
             continue
-        if REBASE.search(pr["body"] or "") and (pr["autoMergeRequest"] or {}).get("mergeMethod") != "REBASE":
+        if REBASE.search(pr["body"] or "") and (pr["autoMergeRequest"] or {}).get("mergeMethod") != "REBASE" \
+                and not stacked(number):
             out.append((number, pr["id"]))
     return out
 
@@ -81,7 +87,7 @@ def sweep():
     if listed is None:
         return {"all": "`gh pr list` failed"}
     failed = {}
-    for number, node in fixes({str(pr["number"]): pr for pr in listed}, me):
+    for number, node in fixes({str(pr["number"]): pr for pr in listed}, me, in_stack):
         if error := gh("api", "graphql", "-f", f"query={ENABLE}", "-f", f"id={node}")[1]:
             failed[number] = error
     return failed
