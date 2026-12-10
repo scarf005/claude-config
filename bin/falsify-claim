@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-model adversarial falsifier: run Gemini 4 Neon via `agy -p` (Claude Opus 5.5 high when the agy quota is used up) in a clean read-only session to disprove a claim.
+"""Cross-model adversarial falsifier: run Gemini 4 Neon via `agy -p` (Claude Opus 5.5 high when agy is missing, signed out, or out of quota) in a clean read-only session to disprove a claim.
 
 Exit codes:
   0  verified (survived falsification)
@@ -10,6 +10,7 @@ Exit codes:
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -103,6 +104,20 @@ def claude_cmd(prompt):
     ]
 
 
+def agy_unusable():
+    """Why agy cannot run a prompt now, or None. `agy usage` fails fast when signed out."""
+    if not shutil.which("agy"):
+        return "agy is not installed"
+    try:
+        probe = subprocess.run(["agy", "usage"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return "agy usage timed out"
+    if probe.returncode != 0:
+        lines = (probe.stderr or probe.stdout).strip().splitlines()
+        return lines[-1] if lines else f"agy usage exited with {probe.returncode}"
+    return None
+
+
 def format_report(result):
     lines = [f"VERDICT: {result['verdict'].upper()}", f"Summary: {result['summary']}"]
     for label, key in (("Counter-evidence", "counter_evidence"), ("Gaps", "gaps"), ("Checked", "checked_locations")):
@@ -143,9 +158,13 @@ def main():
         "--print-timeout", f"{args.timeout}s",
         "-p", prompt,
     ]
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
-    if proc.returncode != 0 and "RESOURCE_EXHAUSTED" in proc.stderr + proc.stdout:
-        print(f"falsify-claim: agy quota exhausted, using {CLAUDE_MODEL} ({CLAUDE_EFFORT})", file=sys.stderr)
+    reason = agy_unusable()
+    if not reason:
+        proc = subprocess.run(cmd, cwd=repo, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        if proc.returncode != 0 and "RESOURCE_EXHAUSTED" in proc.stderr + proc.stdout:
+            reason = "agy quota exhausted"
+    if reason:
+        print(f"falsify-claim: {reason}, using {CLAUDE_MODEL} ({CLAUDE_EFFORT})", file=sys.stderr)
         proc = subprocess.run(claude_cmd(prompt), cwd=repo, capture_output=True, text=True, timeout=args.timeout * 4)
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr or proc.stdout or f"agy exited with {proc.returncode}\n")
