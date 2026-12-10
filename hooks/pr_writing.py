@@ -234,10 +234,11 @@ def body_problem(command):
             )
         if (rounds := re.search(r"(?i)\bmedian of (\d+)", body)) and int(rounds[1]) < 5:
             return f"{path} reports a median of {rounds[1]}. Benchmark at least 5 rounds; rerun with 5."
-        if (words := prose_words(body)) > PROSE_LIMIT:
+        if (words := prose_words(body)) > PROSE_LIMIT and "# prose-limit-exceeded" not in command:
             return (
                 f"{path} has {words} words of prose; 90% of the user's own PRs stay within {PROSE_LIMIT} words. "
-                "Cut it to the length of the bodies in the `pr-writing` skill's references/samples.md."
+                "Cut it to the length of the bodies in the `pr-writing` skill's references/samples.md. If cutting "
+                "would make the body unclear, append `# prose-limit-exceeded` to the command."
             )
     return None
 

@@ -30,6 +30,9 @@ class PrWritingTest(unittest.TestCase):
                     f.write(body)
                 reason = deny_reason(data)
                 self.assertIsNone(reason) if expected is None else self.assertIn(expected, reason)
+            # PR 11243: cutting two How items to 120 words made them unclear, so `# prose-limit-exceeded` allows it.
+            data["tool_input"]["command"] += " # prose-limit-exceeded"
+            self.assertIsNone(deny_reason(data))
 
     def test_stack_commands_that_open_prs_are_denied(self):
         """`gh stack link` with branch names opened PRs 11125-11127 titled `refactor/units speed` with the bare
