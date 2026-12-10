@@ -28,8 +28,8 @@ only the brief and what you read yourself; that is on purpose. Do not ask for th
    to where you land burns 10 turns of fuel it spent outside the reality bubble` and a body of
    `CPU copy`/`batch`/`readback_load` word salad.
    In a PR that batches fixes, write one short How item per `fix:` commit, also when two commits close the same
-   issue. If the title has a count (`11 small bugs`), make it equal the number of How items: count `fix:` commits,
-   not linked issues.
+   issue. If the title has a count (`11 small bugs`), make it equal the number of issues the PR closes (the user:
+   "이슈 6개 고쳤는데 왜 제목에 5개냐"), also when one commit closes two issues.
 4. Put a capture from the brief in Testing under the local test line, as `![what it shows](url)`. The words
    `no player-visible change` or `captures unavailable: <reason>` in a brief mean there is no capture; leave them
    out of the body. If a new-PR brief has neither a capture URL nor one of those two phrases, refuse to open the PR
