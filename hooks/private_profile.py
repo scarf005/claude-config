@@ -27,6 +27,10 @@ PATH_WORD = re.compile(r"(?:\$\([^()]*\)|`[^`]*`|[^\s'\"()=])+")
 INFO_FLAGS = {"--help", "--version", "--paths"}
 FIXED_SOCKET = re.compile(r"\bGAMESCOPE_WAYLAND_DISPLAY=['\"]?gamescope-\d")
 ISOLATED = re.compile(r"--configdir\b|\bXDG_CONFIG_HOME=|(?<![\w$])HOME=")
+# Java reads its home from passwd and ignores HOME and XDG_CONFIG_HOME: a Slay the Spire run with only `HOME=X`
+# overwrote ~/.config/ModTheSpire/mod_lists.json. Only `-Duser.home=` isolates it.
+JAVA_GAME = re.compile(r"\bjava\b['\"]?\s.*?(ModTheSpire|desktop-1\.0)\.jar")
+JAVA_ISOLATED = re.compile(r"-Duser\.home=")
 SCRIPT_SUFFIXES = {".rs", ".sh", ".py", ".fish", ".ts", ".js"}
 READERS = {"rg", "cat", "sed", "git", "gh", "ls", "fd", "head", "tail", "wc", "echo", "printf", "cut", "ps", "pgrep", "pidof"}
 WRAPPERS = {"env", "exec", "time", "nice", "command", "sudo", "then", "do", "else", "{", "(", "!"}
@@ -121,10 +125,16 @@ def fixed_socket(command):
     return next((text for text in run_texts(command) if FIXED_SOCKET.search(text)), None)
 
 
+def java_violation(text):
+    return any(JAVA_GAME.search(part) and not JAVA_ISOLATED.search(part) for part in shell_commands(text))
+
+
 def violation(command):
-    if ISOLATED.search(command):
-        return None
-    return next((text for text in run_texts(command) if not ISOLATED.search(text) and (
+    texts = list(run_texts(command))
+    java = next((text for text in texts if java_violation(text)), None)
+    if java is not None or ISOLATED.search(command):
+        return java
+    return next((text for text in texts if not ISOLATED.search(text) and (
         LAUNCH.search(text) or any(map(game_launch, shell_commands(text))))), None)
 
 
@@ -141,7 +151,7 @@ def main():
     elif violation(command) is not None:
         reason = (
             "This launch uses the user's real profile. Give the app a private config: "
-            "Cataclysm `--userdir X/ --configdir X/config/`, other apps `XDG_CONFIG_HOME=X/config` "
+            "Cataclysm `--userdir X/ --configdir X/config/`, Java games `-Duser.home=X` (Java ignores HOME), other apps `XDG_CONFIG_HOME=X/config` "
             "(or `HOME=X`), in the command and in any script it runs."
         )
     else:

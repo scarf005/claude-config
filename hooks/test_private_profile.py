@@ -100,6 +100,23 @@ class PrivateProfileTest(unittest.TestCase):
         self.assertIsNone(violation("gamescopectl screenshot shot.png"))
         self.assertIsNone(run_hook("gamescope", tool="Read"))
 
+    def test_java_game_without_user_home_is_denied(self):
+        # Java reads its home from passwd, so `HOME=X` let ModTheSpire overwrite ~/.config/ModTheSpire/mod_lists.json.
+        launch = 'HOME="$P/home" gamescope --backend headless -- "$P/jre/bin/java" -jar "$P/ModTheSpire.jar" --mods m'
+        self.assertEqual(run_hook(launch), "deny")
+        self.assertIsNotNone(violation("java -jar ./ModTheSpire.jar --help | head"))
+        self.assertIsNotNone(violation("cd g && ./jre/bin/java -cp desktop-1.0.jar com.megacrit.cardcrawl.desktop.DesktopLauncher"))
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "launch.sh"
+            script.write_text(launch + "\n")
+            self.assertEqual(run_hook(f"sh {script} p"), "deny")
+            script.write_text(launch.replace("java\" -jar", "java\" -Duser.home=\"$P/home\" -jar") + "\n")
+            self.assertIsNone(run_hook(f"sh {script} p"))
+
+    def test_java_build_tools_pass(self):
+        self.assertIsNone(violation("JAVA_HOME=~/.local/share/mise/installs/java/17 ./gradlew test"))
+        self.assertIsNone(violation("unzip -o desktop-1.0.jar 'com/x.class' -d out"))
+
 
 class CmakePresetTest(unittest.TestCase):
     def test_preset_configure_needs_absolute_compiler(self):
