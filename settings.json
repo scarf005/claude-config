@@ -405,6 +405,9 @@
       "allowAllUnixSockets": true
     },
     "filesystem": {
+      "allowRead": [
+        "~/.ssh"
+      ],
       "allowWrite": [
         "/tmp",
         "~/repo",
