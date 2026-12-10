@@ -8,4 +8,6 @@ description: Rules for game work. Use when changing balance numbers, building a 
   name the function; rules distilled from corrections do not replace it.
 - For novice onboarding, research teaching references first; tie each cue to an actionable object, keep the taught
   controls and pace, and validate in the real interaction. Passing tests are not usability evidence.
+- Player text uses the game's own terms: find the base game's wording for the same effect in its localization files
+  (every language) before writing; never coin a term the game does not use.
 - Player-facing docs lead with visible gameplay consequences.
