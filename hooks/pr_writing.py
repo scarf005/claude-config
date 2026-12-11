@@ -309,6 +309,7 @@ def unread_body_problem(data, number):
 ASCIINEMA = re.compile(r"https?://\S*asciinema\.org/a/")
 WEBP = re.compile(r"https?://\S*\.webp\b")
 # The user accepted the batch 9 PR (2026-12-08) with before/after .webp pairs of curses captures and no asciinema links.
+# The user (2026-12-11): a pair only in a before/after table; 2 standalone images are one side-by-side .webp.
 WEBP_PAIR = (re.compile(r"https?://\S*-before\.webp\b"), re.compile(r"https?://\S*-after\.webp\b"))
 NO_VISIBLE_CHANGE = "no player-visible change"
 PERF = re.compile(r"(?i)\bperf\b|\bfaster\b|\bspeedup\b|\d(?:\.\d+)?x\b")
@@ -334,7 +335,7 @@ NOTES_FILE = re.compile(r"(?:^|\s)/\S+\.(?:md|txt)\b")
 DICTATED = re.compile(r"(?i)\badd\s+(?:one\s+|a\s+|an\s+)?(?:short\s+)?(?:line|sentence|note|paragraph)\b")
 NO_CAPTURES = (
     "A `pr-writer` brief needs before/after capture URLs (asciinema.org link and animated .webp; .webp alone only "
-    f"for a tiles capture or a -before.webp/-after.webp pair) with what each shows, the words `{NO_VISIBLE_CHANGE}` when the player sees nothing new, "
+    f"for a tiles capture, a side-by-side capture, or a -before.webp/-after.webp pair in a before/after table) with what each shows, the words `{NO_VISIBLE_CHANGE}` when the player sees nothing new, "
     "or `captures unavailable: <reason>` when no capture can be made (no save, no reliable repro)."
 )
 
@@ -343,7 +344,8 @@ def lacks_captures(tool_input):
     prompt = tool_input.get("prompt", "")
     return (tool_input.get("subagent_type") == WRITER
             and not ASCIINEMA.search(prompt) and not (WEBP.search(prompt) and re.search(r"(?i)\btiles\b", prompt))
-            and not all(pattern.search(prompt) for pattern in WEBP_PAIR)
+            and not (WEBP.search(prompt) and re.search(r"(?i)\bside by side\b", prompt))
+            and not (all(pattern.search(prompt) for pattern in WEBP_PAIR) and re.search(r"(?i)\btable\b", prompt))
             and NO_VISIBLE_CHANGE not in prompt.lower() and not CAPTURES_UNAVAILABLE.search(prompt))
 
 

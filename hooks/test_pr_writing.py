@@ -336,9 +336,21 @@ class PrWritingTest(unittest.TestCase):
 
     def test_webp_before_after_pair_counts_as_captures(self):
         """The user opened the batch 9 PR with curses captures as -before.webp and -after.webp pairs only."""
-        brief = {"subagent_type": "pr-writer", "prompt": "base main. #1 https://x/a-before.webp https://x/a-after.webp"}
+        brief = {"subagent_type": "pr-writer",
+                 "prompt": "base main. before/after table: #1 https://x/a-before.webp https://x/a-after.webp"}
         self.assertIsNone(brief_problem(brief))
-        self.assertIsNotNone(brief_problem(brief | {"prompt": "base main. #1 https://x/a-after.webp"}))
+        self.assertIsNotNone(brief_problem(brief | {"prompt": "base main. table: #1 https://x/a-after.webp"}))
+
+    def test_webp_pair_outside_table_is_denied(self):
+        """The user (2026-12-11): use a -before/-after pair only in a before/after table. PRs 285 and 286 showed the
+        pair as 2 standalone images; one side-by-side .webp shows that better."""
+        brief = {"subagent_type": "pr-writer", "prompt": "base main. #1 https://x/a-before.webp https://x/a-after.webp"}
+        self.assertIsNotNone(brief_problem(brief))
+
+    def test_side_by_side_webp_counts_as_captures(self):
+        """A GUI fix PR shows before and after side by side in one animated .webp, with no terminal recording."""
+        brief = {"subagent_type": "pr-writer", "prompt": "base main. https://x/a.webp before and after side by side"}
+        self.assertIsNone(brief_problem(brief))
 
     def test_new_pr_brief_with_slowdown_report_needs_measured_speedup(self):
         """PR 11085 went out as a fix for a reported slowdown with a 0.92x bench in the brief; it made skip
