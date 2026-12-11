@@ -225,13 +225,18 @@ def body_problem(command):
                 f"{path} links a bars-only animation. Show each scene as a game recording with a bar under each "
                 "side, and put the numbers in the table."
             )
+        # A size table (`2.52x (-60%)` on a line in bytes) is not a perf result; fix PRs keep the pair.
         perf = (any(re.match(r"perf\b", t) for t in titles(command))
-                or any(float(m[1]) >= 1.5 for m in MEASURED_GAIN.finditer(body)))
+                or any(float(m[1]) >= 1.5 for line in body.splitlines() if not BYTES.search(line)
+                       for m in MEASURED_GAIN.finditer(line)))
         if perf and re.search(r"(?i)-before\.webp\b", body) and re.search(r"(?i)-after\.webp\b", body):
             return (
                 f"{path} shows a perf scene as separate before and after files. Make one .webp per scene with "
                 "before and after side by side and a bar under each side (`gui-capture`)."
             )
+        if row := row_without_ratio(body):
+            return (f"{path} compares before and after without saying how much changed: `{row}`. Add a column "
+                    "with the ratio and percentage, like `2.52x (-60%)`.")
         if (rounds := re.search(r"(?i)\bmedian of (\d+)", body)) and int(rounds[1]) < 5:
             return f"{path} reports a median of {rounds[1]}. Benchmark at least 5 rounds; rerun with 5."
         if (words := prose_words(body)) > PROSE_LIMIT and "# prose-limit-exceeded" not in command:
@@ -241,6 +246,64 @@ def body_problem(command):
                 "would make the body unclear, append `# prose-limit-exceeded` to the command."
             )
     return None
+
+
+BYTES = re.compile(r"\d\s?(?:[KMGT]i?)?B\b")
+QUANTITY = re.compile(r"^`?[\d.,]+\s*[A-Za-z/%]*`?$")
+RATIO = re.compile(r"\b\d+(?:\.\d+)?x \([+-]?\d+(?:\.\d+)?%\)")
+SEPARATOR = re.compile(r"^:?-+:?$")
+
+
+def row_without_ratio(body):
+    """Return the first row of a table with `before` and `after` columns whose two cells are single quantities
+    (`1712128 B`, `0.44 s`) but whose row has no ratio like `2.52x (-60%)`, else None. PR 11261 showed
+    1712128 B against 679936 B and left the reader to work out the gain."""
+    header = None
+    for line in body.splitlines():
+        if not line.strip().startswith("|"):
+            header = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if header is None:
+            header = [c.lower() for c in cells]
+        elif {"before", "after"} <= set(header) and not all(SEPARATOR.match(c) for c in cells):
+            before, after = header.index("before"), header.index("after")
+            if (len(cells) > max(before, after) and QUANTITY.match(cells[before]) and QUANTITY.match(cells[after])
+                    and not RATIO.search(line)):
+                return line.strip()
+    return None
+
+
+PR_NUMBER = re.compile(r"(?:\bPR\s*#?|/pull/|\b[\w.-]+/[\w.-]+#)(\d+)\b")
+EDIT_NUMBER = re.compile(r"\bgh\s+pr\s+edit\s+(?:\S+\s+)*?#?(\d+)\b")
+
+
+def read_pr_body(data, number):
+    """True when the calling agent's transcript has a Bash call that fetched the body of PR `number`: `gh pr view
+    <number>` without `--json` or with `body` in it, or `gh api .../pulls/<number>`."""
+    view = re.compile(rf"\bgh\s+pr\s+view\b[^|;&\n]*?(?:\s|/pull/)#?{number}\b|\bgh\s+api\s+\S*/pulls/{number}\b")
+    try:
+        lines = transcript_lines(data)
+    except (OSError, ValueError, KeyError):
+        return False
+    for line in lines:
+        if '"tool_use"' not in line:
+            continue
+        content = json.loads(line).get("message", {}).get("content", [])
+        for item in content if isinstance(content, list) else []:
+            command = item.get("input", {}).get("command", "") if item.get("type") == "tool_use" else ""
+            if view.search(command) and ("--json" not in command or "body" in command or "gh api" in command):
+                return True
+    return False
+
+
+def unread_body_problem(data, number):
+    """Deny a body edit of PR `number` by a caller who has not fetched its current body. A brief that only said
+    "patch stale parts" made the writer reword the author's own lines in PR 11261."""
+    if number is None or not data.get("transcript_path") or read_pr_body(data, number):
+        return None
+    return (f"Fetch the current body of PR {number} first (`gh pr view {number} --json body -q .body`) and read it. "
+            "Keep the author's lines; change only what the edit needs.")
 
 
 ASCIINEMA = re.compile(r"https?://\S*asciinema\.org/a/")
@@ -334,7 +397,11 @@ def brief_problem(tool_input):
 def deny_reason(data):
     tool_input = data.get("tool_input", {})
     if data.get("tool_name") == "Agent":
-        return brief_problem(tool_input)
+        prompt = tool_input.get("prompt", "")
+        number = PR_NUMBER.search(prompt)
+        return brief_problem(tool_input) or (
+            unread_body_problem(data, number[1]) if tool_input.get("subagent_type") == WRITER and number
+            and not opens_pr(prompt) else None)
     if data.get("tool_name") != "Bash":
         return None
     command = tool_input.get("command", "")
@@ -346,7 +413,9 @@ def deny_reason(data):
         )
     if writes_pr(command):
         if data.get("agent_type") == WRITER:
-            return title_problem(command) or body_problem(command)
+            edit = EDIT_NUMBER.search(command)
+            return (title_problem(command) or body_problem(command)
+                    or (unread_body_problem(data, edit[1]) if edit and body_files(command) else None))
         return (
             f"Write PR titles and bodies only through the `{WRITER}` agent: Agent with subagent_type `{WRITER}` and a "
             f"brief within {BRIEF_LIMIT} characters. Do not reach the same effect through another command."

@@ -26,6 +26,7 @@
 !hooks/test_claude_md_guard.py
 !hooks/pr_writing.py
 !hooks/test_pr_writing.py
+!hooks/test_pr_writing_body.py
 !hooks/dirty_config.py
 !hooks/test_dirty_config.py
 !hooks/test_catch_notests.py
