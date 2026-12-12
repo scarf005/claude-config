@@ -36,7 +36,7 @@ SCHEMA = {
 PROMPT_TEMPLATE = """You are an independent adversarial falsifier. Your sole job is to DISPROVE the claim below using primary evidence in this repository.
 
 Rules:
-1. Read-only: never modify files, git state, or external services. Assume the claim is FALSE, EXAGGERATED, or BASED ON PARTIAL READING until primary evidence forces otherwise.
+1. Read-only: never modify files, git state, or external services.{run_rule} Assume the claim is FALSE, EXAGGERATED, or BASED ON PARTIAL READING until primary evidence forces otherwise.
 2. Never trust line numbers, snippets, or summaries inside the claim. Read every referenced function, class, JSON object, and inherited parent (`copy-from`/`abstract`) from start to end.
 3. Look specifically for later branches in the same function, default parameters, flags, probabilistic rolls, callers, or git history showing why a line was intentionally removed or written that way.
 4. For claims asserting "always", "never", or a specific rate on probabilistic/conditional behavior, check whether the code actually guarantees that behavior; a single observation is not proof.
@@ -89,13 +89,13 @@ def extract_result(stdout):
     return None
 
 
-def claude_cmd(prompt):
+def claude_cmd(prompt, allow_bash):
     return [
         "claude", "-p", prompt,
         "--model", CLAUDE_MODEL,
         "--effort", CLAUDE_EFFORT,
         "--tools", "Read,Bash",
-        "--allowedTools", *READ_ONLY_TOOLS,
+        "--allowedTools", *READ_ONLY_TOOLS, *(f"Bash({cmd}:*)" for cmd in allow_bash),
         "--permission-mode", "dontAsk",
         "--no-session-persistence",
         "--strict-mcp-config",
@@ -136,6 +136,8 @@ def main():
     parser.add_argument("--timeout", type=int, default=300, help="Print timeout in seconds (default: 300).")
     parser.add_argument("--claim-file", help="Read claim text from file.")
     parser.add_argument("--json", action="store_true", help="Print raw JSON verdict.")
+    parser.add_argument("--allow-bash", action="append", default=[], metavar="PREFIX",
+                        help="Let the falsifier also run commands that start with PREFIX, such as a test binary (repeatable).")
     parser.add_argument("claim", nargs="*", help="Claim text, or '-' to read from stdin.")
     args = parser.parse_args()
 
@@ -146,7 +148,9 @@ def main():
 
     model = args.model or (MEDIUM_MODEL if args.medium else DEFAULT_MODEL)
     repo = os.path.abspath(args.repo)
-    prompt = PROMPT_TEMPLATE.format(claim=claim)
+    run_rule = (" You may run commands that start with: " + "; ".join(f"`{c}`" for c in args.allow_bash)
+                + ". Reproduce runtime evidence with them.") if args.allow_bash else ""
+    prompt = PROMPT_TEMPLATE.format(claim=claim, run_rule=run_rule)
     cmd = [
         "agy",
         "--model", model,
@@ -165,7 +169,7 @@ def main():
             reason = "agy quota exhausted"
     if reason:
         print(f"falsify-claim: {reason}, using {CLAUDE_MODEL} ({CLAUDE_EFFORT})", file=sys.stderr)
-        proc = subprocess.run(claude_cmd(prompt), cwd=repo, capture_output=True, text=True, timeout=args.timeout * 4)
+        proc = subprocess.run(claude_cmd(prompt, args.allow_bash), cwd=repo, capture_output=True, text=True, timeout=args.timeout * 4)
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr or proc.stdout or f"agy exited with {proc.returncode}\n")
         sys.exit(1)
