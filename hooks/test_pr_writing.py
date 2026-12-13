@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from pr_writing import body_files, brief_problem, brief_warning, ticked_issue_box_without_issue, deny_reason, skill_loaded, titles, writes_body, writes_pr
+from pr_writing import body_files, brief_problem, brief_warning, ticked_issue_box_without_issue, deny_reason, prose_words, skill_loaded, titles, writes_body, writes_pr
 
 
 class PrWritingTest(unittest.TestCase):
@@ -33,6 +33,10 @@ class PrWritingTest(unittest.TestCase):
             # PR 11243: cutting two How items to 120 words made them unclear, so `# prose-limit-exceeded` allows it.
             data["tool_input"]["command"] += " # prose-limit-exceeded"
             self.assertIsNone(deny_reason(data))
+
+    def test_prose_words_skips_markdown_links(self):
+        """Count no words in `[first](url)` or `[json_info.md](url)`. PR 11220 had 120 words with link text counted."""
+        self.assertEqual(prose_words("CI passes ([first](https://x/1), [last](https://x/2)) see [json_info.md](https://x/3)"), 3)
 
     def test_stack_commands_that_open_prs_are_denied(self):
         """`gh stack link` with branch names opened PRs 11125-11127 titled `refactor/units speed` with the bare

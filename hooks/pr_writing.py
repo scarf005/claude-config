@@ -38,8 +38,10 @@ ISSUE_REF = re.compile(r"(?:^|[\s(])#\d+\b|/(?:issues|pull)/\d+")
 TEMP_NAME = re.compile(r"^tmp\.?[A-Za-z0-9_]{6,}(?:\.\w+)?$|\.(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{6,}$")
 GH_API = re.compile(r"\bgh\s+api\b")
 PROSE_LIMIT = 120
-# Not prose: HTML comments, the checklist and everything after it, code blocks, headings, table rows, URLs.
-NOT_PROSE = re.compile(r"(?s:<!--.*?-->|^#+\s*Checklist\b.*|```.*?```)|^#.*$|^\s*\|.*$|https?://\S+", re.M | re.I)
+# Not prose: HTML comments, the checklist and everything after it, code blocks, headings, table rows, links, URLs.
+NOT_PROSE = re.compile(
+    r"(?s:<!--.*?-->|^#+\s*Checklist\b.*|```.*?```)|^#.*$|^\s*\|.*$|!?\[[^\]]*\]\([^)]*\)|https?://\S+", re.M | re.I
+)
 BODY_HOW = (
     "Run `mktemp` alone, write the body to the path it prints with the Write tool, then pass that literal path "
     "to `--body-file` in a command of its own. If that is blocked too, report the blocker and stop."
