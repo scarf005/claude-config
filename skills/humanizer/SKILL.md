@@ -41,7 +41,7 @@ targets. Embedded mode: final text only. Code-text mode: change only names, stri
   table with a speedup column (`3.08x (-68%)`). Images committed to a repository: WebP quality 50-75,
   terminal captures lossless (`gui-capture`).
 ## Patterns
-Before the first rewrite in a session, read `references/patterns.md` (hook `prose_gate.py`) and follow its How to work
+Before the first rewrite in a session, read `references/patterns.md` and follow its How to work
 steps. Text patched one flagged phrase at a time still reads as machine text. The file has complete word and phrase
 lists (chatbot residue, knowledge-limit disclaimers, qualifiers, AI words with their technical-use carve-outs), voice
 rules without a sample, why tells count, and before/after examples.

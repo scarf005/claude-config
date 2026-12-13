@@ -111,16 +111,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/korean_reply.py\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/deferred_work.py\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/sticker.py\" check",
             "timeout": 10
           }
@@ -139,16 +129,6 @@
         ]
       },
       {
-        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/agents_md_read.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -158,53 +138,8 @@
           },
           {
             "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/capture_timeout.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/poll_bound.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/cast_upload.py\"",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/cmake_preset.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/catch_notests.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/work_queue.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/local_bench.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/null_sink.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/pr_writing.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/gh_prose_rewrite.py\"",
-            "timeout": 720
           },
           {
             "type": "command",
@@ -219,11 +154,6 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/amend_author.py\"",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/commit_gate.py\"",
             "timeout": 5
           },
           {
@@ -244,16 +174,6 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/claude/hooks/stack_size.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.config/claude/hooks/pr_writing.py\"",
             "timeout": 5
           }
         ]

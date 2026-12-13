@@ -9,7 +9,12 @@ import os
 import re
 import sys
 
-from commit_gate import GIT, HEREDOC, QUOTED, SEPARATOR
+from shell_words import HEREDOC
+
+GIT = (r"^\s*(?:\(\s*|(?:env|command|exec)\s+|\w+=\S*\s+|(?:ba|z|fi)?sh\s+-c\s+['\"])*git\s+"
+       r"(?:(?:-[Cc]\s+(?:'[^']*'|\"[^\"]*\"|[^\s'\"])+|--[\w-]+(?:=\S+)?)\s+)*")
+SEPARATOR = re.compile(r"&&|\|\||;|\||\n")
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 NAME = re.compile(r"(?i)\bCLAUDE[\w.-]*\.md\b")
 SH_C = re.compile(r"\b(?:ba|z|fi)?sh\s+-c\s+(['\"])(.*?)\1", re.S)

@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from commit_gate import HEREDOC
+from shell_words import HEREDOC
 
 OPERATORS = set(";&|()<>\n")
 # Words before a command name at command position, and wrappers that run the words after their flags.
